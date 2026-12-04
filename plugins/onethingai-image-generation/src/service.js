@@ -6,6 +6,7 @@ import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 import { presentImageResult, presentError } from './present.js';
 import { join } from 'node:path';
+import { loadImageInput, toSeedreamImage } from './image-input.js';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
@@ -24,8 +25,8 @@ export const TOOL_DEFINITIONS = [
       model: settingsProperties.defaultModel,
       operation: { type: 'string', enum: ['generate', 'edit', 'compose', 'references', 'transparent', 'layers', 'ocr'], default: 'generate' },
       prompt: { type: 'string', minLength: 1 },
-      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '源图片 HTTPS URL；Seedream 支持 URL 数组。' },
-      images: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'GIM3P4K 多图融合使用的图片 URL。' },
+      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '要编辑或参考的图片。优先使用本机图片文件的完整路径（用户附加的图片、之前生成的图片 savedTo/tempFile），也可用 file://、https:// 链接或 data:image/...;base64。插件会读取图片并作为文件上传。Seedream 可传数组。' },
+      images: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'GIM3P4K 多图融合的图片，按顺序排列；每项格式同 image。' },
       size: { type: 'string' }, quality: { type: 'string' }, aspect_ratio: { type: 'string' }, seed: { type: 'integer' },
       output_format: { type: 'string' }, background: { type: 'string' }, response_format: { type: 'string' }, watermark: { type: 'boolean' },
       layer_decomposition_options: { type: 'object' },
@@ -74,6 +75,24 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     ].filter(Boolean).join('\n');
   }
 
+  // Edit endpoints need an uploaded file, so paths and links become image bytes here.
+  async function prepareImages(input, modelId) {
+    const options = { fetchImpl };
+    const prepared = { ...input };
+    if (modelId === MODEL_IDS.SEEDREAM_55) {
+      if (Array.isArray(input.image)) prepared.image = await Promise.all(input.image.map(value => toSeedreamImage(value, options)));
+      else if (input.image !== undefined) prepared.image = await toSeedreamImage(input.image, options);
+      return prepared;
+    }
+    if (Array.isArray(input.image)) {
+      if (input.images === undefined) prepared.images = input.image;
+      delete prepared.image;
+    }
+    if (typeof prepared.image === 'string') prepared.image = await loadImageInput(prepared.image, options);
+    if (Array.isArray(prepared.images)) prepared.images = await Promise.all(prepared.images.map(value => loadImageInput(value, options)));
+    return prepared;
+  }
+
   async function runImage(args) {
     await settings.addMissingFields?.().catch(() => {});
     const config = await settings.read();
@@ -82,7 +101,8 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? 'generate')) throw new Error('所选模型不支持此操作，请明确选择支持该操作的模型。');
     const { value: key } = await findKey();
     if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
-    const { model, operation = 'generate', ...input } = args;
+    const { model, operation = 'generate', ...rawInput } = args;
+    const input = await prepareImages(rawInput, selectedModel);
     const plugin = createOneThingAIPlugin({ fetchImpl });
     await plugin.configure({ ...config, apiKey: key });
     try {

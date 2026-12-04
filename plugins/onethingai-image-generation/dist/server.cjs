@@ -17316,7 +17316,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
   function redactSecretValues(value, secrets = []) {
     if (typeof value === "string") {
-      for (const secret of secrets) if (secret) value = value.split(secret).join("[REDACTED]");
+      for (const secret of secrets) if (typeof secret === "string" && secret.length >= 8) value = value.split(secret).join("[REDACTED]");
       return value;
     }
     if (Array.isArray(value)) return value.map((item) => redactSecretValues(item, secrets));
@@ -17540,7 +17540,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (typeof image === "string") return { source: image.startsWith("data:") ? "[OMITTED: image data URL]" : image };
     if (image instanceof Blob) return { filename: image.name || "image", content_type: image.type || "application/octet-stream", size: image.size };
     if (image instanceof Uint8Array || image instanceof ArrayBuffer) return { content_type: "application/octet-stream", size: image.byteLength ?? image.length, content: "[OMITTED: Binary image data]" };
-    if (image && typeof image === "object") return { filename: image.filename, content_type: image.contentType, size: image.size, content: "[OMITTED: Binary image data]" };
+    if (image && typeof image === "object") return { mediaType: image.contentType, bytes: image.size ?? image.data?.length, content: "[image bytes omitted]", filename: image.filename, source: image.source };
     return { content: "[OMITTED: image data]" };
   }
   var MODEL_ADAPTERS = Object.freeze([new Oim25feAdapter(), new Gim3p4kAdapter(), new SeedreamAdapter()]);
@@ -18101,7 +18101,71 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/service.js
+  var import_node_path5 = __require("node:path");
+
+  // src/image-input.js
+  var import_promises3 = __require("node:fs/promises");
+  var import_node_os3 = __require("node:os");
   var import_node_path4 = __require("node:path");
+  var import_node_url2 = __require("node:url");
+  var MAX_INPUT_IMAGE_BYTES = 25 * 1024 * 1024;
+  var DATA_URL3 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
+  var EXTENSIONS2 = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+  async function loadImageInput(value, { fetchImpl = globalThis.fetch, home = (0, import_node_os3.homedir)() } = {}) {
+    if (typeof value !== "string" || !value.trim()) throw new Error("\u56FE\u7247\u53C2\u6570\u5FC5\u987B\u662F\u672C\u673A\u6587\u4EF6\u8DEF\u5F84\u3001file:// \u94FE\u63A5\u3001https \u94FE\u63A5\u6216 data URL");
+    const text = value.trim();
+    const dataUrl = text.match(DATA_URL3);
+    if (dataUrl) return checked2(Buffer.from(dataUrl[2].replace(/\s+/g, ""), "base64"), "image", "data URL");
+    if (/^https:\/\//i.test(text)) {
+      if (typeof fetchImpl !== "function") throw new Error("\u65E0\u6CD5\u4E0B\u8F7D\u56FE\u7247");
+      const response = await fetchImpl(text, { redirect: "follow", signal: AbortSignal.timeout(6e4) });
+      if (!response.ok) throw new Error(`\u4E0B\u8F7D\u56FE\u7247\u5931\u8D25\uFF08HTTP ${response.status}\uFF09\uFF1A${text}`);
+      if (response.url && !/^https:\/\//i.test(response.url)) throw new Error("\u56FE\u7247\u94FE\u63A5\u88AB\u91CD\u5B9A\u5411\u5230\u975E https \u5730\u5740");
+      if (Number(response.headers?.get?.("content-length")) > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
+      const name = (0, import_node_path4.basename)(new URL(response.url || text).pathname) || "image";
+      return checked2(Buffer.from(await response.arrayBuffer()), name, text);
+    }
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && !/^file:\/\//i.test(text)) throw new Error("\u56FE\u7247\u94FE\u63A5\u53EA\u652F\u6301 https:// \u6216 file://");
+    const path = toLocalPath(text, home);
+    let info;
+    try {
+      info = await (0, import_promises3.stat)(path);
+    } catch {
+      throw new Error(`\u627E\u4E0D\u5230\u56FE\u7247\u6587\u4EF6\uFF1A${path}`);
+    }
+    if (!info.isFile()) throw new Error(`\u4E0D\u662F\u6587\u4EF6\uFF1A${path}`);
+    if (info.size > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
+    return checked2(await (0, import_promises3.readFile)(path), (0, import_node_path4.basename)(path), path);
+  }
+  async function toSeedreamImage(value, options) {
+    if (typeof value === "string" && (/^https:\/\//i.test(value.trim()) || DATA_URL3.test(value.trim()))) return value.trim();
+    const image = await loadImageInput(value, options);
+    return `data:${image.contentType};base64,${image.data.toString("base64")}`;
+  }
+  function toLocalPath(text, home) {
+    if (/^file:\/\//i.test(text)) return (0, import_node_url2.fileURLToPath)(text);
+    if (text === "~") return home;
+    if (text.startsWith("~/") || text.startsWith("~\\")) return (0, import_node_path4.join)(home, text.slice(2));
+    if ((0, import_node_path4.isAbsolute)(text) || import_node_path4.win32.isAbsolute(text)) return text;
+    throw new Error(`\u56FE\u7247\u8DEF\u5F84\u5FC5\u987B\u662F\u5B8C\u6574\u8DEF\u5F84\uFF08\u5982 /Users/\u4F60/Pictures/a.png \u6216 C:\\Users\\\u4F60\\Pictures\\a.png\uFF09\uFF1A${text}`);
+  }
+  function checked2(bytes, name, source) {
+    if (!bytes.length) throw new Error("\u56FE\u7247\u6587\u4EF6\u662F\u7A7A\u7684");
+    if (bytes.length > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
+    const contentType = sniff(bytes);
+    if (!contentType) throw new Error(`\u4E0D\u662F\u652F\u6301\u7684\u56FE\u7247\u683C\u5F0F\uFF08PNG\u3001JPEG\u3001WebP\u3001GIF\uFF09\uFF1A${source}`);
+    const base = String(name).replace(/\.[^.]*$/, "") || "image";
+    return { data: bytes, contentType, filename: `${base}.${EXTENSIONS2[contentType]}`, size: bytes.length, source };
+  }
+  function sniff(bytes) {
+    if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return "image/png";
+    if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
+    if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    if (bytes.length >= 6 && bytes.toString("ascii", 0, 3) === "GIF") return "image/gif";
+    return void 0;
+  }
+
+  // src/service.js
   var settingsProperties = {
     defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
     enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
@@ -18120,8 +18184,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         model: settingsProperties.defaultModel,
         operation: { type: "string", enum: ["generate", "edit", "compose", "references", "transparent", "layers", "ocr"], default: "generate" },
         prompt: { type: "string", minLength: 1 },
-        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u6E90\u56FE\u7247 HTTPS URL\uFF1BSeedream \u652F\u6301 URL \u6570\u7EC4\u3002" },
-        images: { type: "array", minItems: 1, items: { type: "string" }, description: "GIM3P4K \u591A\u56FE\u878D\u5408\u4F7F\u7528\u7684\u56FE\u7247 URL\u3002" },
+        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u8981\u7F16\u8F91\u6216\u53C2\u8003\u7684\u56FE\u7247\u3002\u4F18\u5148\u4F7F\u7528\u672C\u673A\u56FE\u7247\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84\uFF08\u7528\u6237\u9644\u52A0\u7684\u56FE\u7247\u3001\u4E4B\u524D\u751F\u6210\u7684\u56FE\u7247 savedTo/tempFile\uFF09\uFF0C\u4E5F\u53EF\u7528 file://\u3001https:// \u94FE\u63A5\u6216 data:image/...;base64\u3002\u63D2\u4EF6\u4F1A\u8BFB\u53D6\u56FE\u7247\u5E76\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002Seedream \u53EF\u4F20\u6570\u7EC4\u3002" },
+        images: { type: "array", minItems: 1, items: { type: "string" }, description: "GIM3P4K \u591A\u56FE\u878D\u5408\u7684\u56FE\u7247\uFF0C\u6309\u987A\u5E8F\u6392\u5217\uFF1B\u6BCF\u9879\u683C\u5F0F\u540C image\u3002" },
         size: { type: "string" },
         quality: { type: "string" },
         aspect_ratio: { type: "string" },
@@ -18178,6 +18242,22 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         "\u4FDD\u5B58\u540E\u544A\u8BC9\u6211\u201C\u597D\u4E86\u201D\uFF0C\u6211\u4F1A\u68C0\u67E5\u914D\u7F6E\u662F\u5426\u751F\u6548\u3002"
       ].filter(Boolean).join("\n");
     }
+    async function prepareImages(input, modelId) {
+      const options = { fetchImpl };
+      const prepared = { ...input };
+      if (modelId === MODEL_IDS.SEEDREAM_55) {
+        if (Array.isArray(input.image)) prepared.image = await Promise.all(input.image.map((value) => toSeedreamImage(value, options)));
+        else if (input.image !== void 0) prepared.image = await toSeedreamImage(input.image, options);
+        return prepared;
+      }
+      if (Array.isArray(input.image)) {
+        if (input.images === void 0) prepared.images = input.image;
+        delete prepared.image;
+      }
+      if (typeof prepared.image === "string") prepared.image = await loadImageInput(prepared.image, options);
+      if (Array.isArray(prepared.images)) prepared.images = await Promise.all(prepared.images.map((value) => loadImageInput(value, options)));
+      return prepared;
+    }
     async function runImage(args) {
       await settings.addMissingFields?.().catch(() => {
       });
@@ -18187,7 +18267,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? "generate")) throw new Error("\u6240\u9009\u6A21\u578B\u4E0D\u652F\u6301\u6B64\u64CD\u4F5C\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u652F\u6301\u8BE5\u64CD\u4F5C\u7684\u6A21\u578B\u3002");
       const { value: key } = await findKey();
       if (!key) throw new Error(`\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5148\u8C03\u7528 onethingai_setup\uFF0C\u7136\u540E\u7531\u7528\u6237\u628A API Key \u7C98\u8D34\u5230 ${settings.path} \u7684 apiKey \u4E2D\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002`);
-      const { model, operation = "generate", ...input } = args;
+      const { model, operation = "generate", ...rawInput } = args;
+      const input = await prepareImages(rawInput, selectedModel);
       const plugin = createOneThingAIPlugin({ fetchImpl });
       await plugin.configure({ ...config, apiKey: key });
       try {
@@ -18207,11 +18288,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         try {
           if (name !== "onethingai_image") return [{ type: "text", text: JSON.stringify(await this.call(name, args)) }];
           const { config, output } = await runImage(args);
-          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: (0, import_node_path4.join)(settings.directory, "logs"), fetchImpl });
+          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
         } catch (error) {
           const failure = new Error(error.message);
           Object.assign(failure, { code: error.code, status: error.status, details: error.details });
-          failure.content = await presentError(error, { logDirectory: (0, import_node_path4.join)(settings.directory, "logs") });
+          failure.content = await presentError(error, { logDirectory: (0, import_node_path5.join)(settings.directory, "logs") });
           throw failure;
         }
       },
@@ -18262,7 +18343,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.5.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.6.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

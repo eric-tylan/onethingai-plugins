@@ -97,7 +97,7 @@ test('API address, endpoints and timeout come from the config file', async t => 
   raw.endpoints.imageEdits = 'https://edits.example.com/v1/edits';
   await writeFile(path, JSON.stringify(raw));
   await service.call('onethingai_image', { prompt: 'cat' });
-  await service.call('onethingai_image', { prompt: 'x', operation: 'edit', image: 'https://example.com/a.png' });
+  await service.call('onethingai_image', { prompt: 'x', operation: 'edit', image: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).toString('base64')}` });
   await service.call('onethingai_image', { prompt: 'x', model: 'doubao-seedream-5-5-261028' });
   assert.deepEqual(urls, [
     'https://proxy.example.com/onething/v2/openai/images/generations',

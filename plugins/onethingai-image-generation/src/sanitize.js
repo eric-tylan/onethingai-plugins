@@ -81,7 +81,8 @@ export function createDebugRecord({ request, response, error, timing } = {}, sec
 
 export function redactSecretValues(value, secrets = []) {
   if (typeof value === 'string') {
-    for (const secret of secrets) if (secret) value = value.split(secret).join('[REDACTED]');
+    // Very short values would mangle ordinary text; real keys are long.
+    for (const secret of secrets) if (typeof secret === 'string' && secret.length >= 8) value = value.split(secret).join('[REDACTED]');
     return value;
   }
   if (Array.isArray(value)) return value.map(item => redactSecretValues(item, secrets));

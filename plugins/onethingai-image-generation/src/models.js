@@ -154,7 +154,7 @@ function imageMetadata(image) {
   if (typeof image === 'string') return { source: image.startsWith('data:') ? '[OMITTED: image data URL]' : image };
   if (image instanceof Blob) return { filename: image.name || 'image', content_type: image.type || 'application/octet-stream', size: image.size };
   if (image instanceof Uint8Array || image instanceof ArrayBuffer) return { content_type: 'application/octet-stream', size: image.byteLength ?? image.length, content: '[OMITTED: Binary image data]' };
-  if (image && typeof image === 'object') return { filename: image.filename, content_type: image.contentType, size: image.size, content: '[OMITTED: Binary image data]' };
+  if (image && typeof image === 'object') return { mediaType: image.contentType, bytes: image.size ?? image.data?.length, content: '[image bytes omitted]', filename: image.filename, source: image.source };
   return { content: '[OMITTED: image data]' };
 }
 

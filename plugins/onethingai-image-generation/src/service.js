@@ -16,7 +16,7 @@ export const settingsProperties = {
   preferForAllImages: { type: 'boolean', description: 'Skill 是否优先使用 OneThingAI 处理未指定工具的图片请求；不覆盖用户明确的工具选择。' },
 };
 export const TOOL_DEFINITIONS = [
-  { name: 'onethingai_setup', description: '首次使用或用户要求设置/配置 OneThingAI 时调用。若本机配置文件 config.json 不存在则创建（已预填 API 地址、接口、默认模型、可选模型，developerMode 为 false，apiKey 留空），并尝试用文本编辑器打开，让用户自己把 API Key 粘贴进文件。不会覆盖已有文件，不接受也不返回密钥。', inputSchema: { type: 'object', properties: { openFile: { type: 'boolean', default: true, description: '是否在本机文本编辑器中打开配置文件。' } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'onethingai_setup', description: '首次使用，或用户要求设置/配置/修改 OneThingAI 设置时调用。若本机配置文件 config.json 不存在则创建（已预填 API 地址、接口、默认模型、可选模型、文件夹，developerMode 与 saveToFolder 为 false，apiKey 留空），并用文本编辑器打开它，让用户自己粘贴 API Key 或修改任何设置。已设置完成时也会打开文件。不会覆盖已有文件，不接受也不返回密钥。', inputSchema: { type: 'object', properties: { openFile: { type: 'boolean', default: true, description: '是否在本机文本编辑器中打开配置文件。' } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'onethingai_get_settings', description: '读取 OneThingAI 默认模型、Dev Mode、图片工具偏好、配置文件位置及是否已配置密钥；不返回密钥。setupRequired 为 true 时先调用 onethingai_setup。图片请求路由前读取此工具。', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
   { name: 'onethingai_update_settings', description: '按用户要求保存本机 OneThingAI 偏好到 config.json。只修改提供的字段，保留文件中的密钥，不接受 API Key。', inputSchema: { type: 'object', properties: settingsProperties, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'onethingai_image', description: '通过 OneThingAI 生成或编辑图片。省略 model 时使用默认模型。会消耗 OneThingAI API 额度。调用前检查用户工具偏好。', inputSchema: {
@@ -60,7 +60,11 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   function nextSteps({ exists, configError, authConfigured, opened }) {
     const path = settings.path;
     if (configError) return `配置文件需要修正：${configError} 请用文本编辑器打开 ${path} 改正后保存。`;
-    if (authConfigured) return `设置已完成，可以直接使用。其他选项（默认模型、可选模型、developerMode 等）都在 ${path} 中，可随时修改。`;
+    if (authConfigured) return [
+      opened ? `已在文本编辑器中打开配置文件：${path}` : `配置文件位置：${path}（可用记事本或 TextEdit 打开）`,
+      '所有设置都在这个文件里（默认模型、可选模型、showImages、saveToFolder、saveFolder、tempFolder、developerMode、接口地址等），每项含义见文件开头的 _说明。改完保存即可，下次使用自动生效，无需重启。',
+      '也可以直接在对话里说要改什么（例如“开启开发者模式”“永久保存图片”），我来替你改。',
+    ].join('\n');
     return [
       opened ? `已在文本编辑器中打开配置文件：${path}` : `请用文本编辑器（如记事本或 TextEdit）打开配置文件：${path}`,
       '找到 "apiKey": ""，把你的 OneThingAI API Key 粘贴到两个英文引号之间，然后保存。',
@@ -112,7 +116,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
         const { created, migrated } = await settings.ensure();
         const state = await status();
         let opened = false;
-        if (args.openFile !== false && (state.setupRequired)) opened = await openFile(settings.path).catch(() => false);
+        if (args.openFile !== false) opened = await openFile(settings.path).catch(() => false);
         return {
           configPath: settings.path, created, migratedFromOldSettings: migrated, openedInEditor: opened,
           authConfigured: state.authConfigured, authSource: state.authSource && KEY_SOURCES[state.authSource],

@@ -35,7 +35,8 @@ description: Set up OneThingAI on first use (creates the local config file and g
   - `preferForAllImages`: true/false。
   - `enabledModels`: 可用模型列表；默认模型必须在该列表中。
 - API 地址、接口路径和超时只能由用户在文件中修改；不要替用户改动。
-- 用户只说"设置插件"且已设置完成时，先展示当前值，再让其选择需要修改的项目。
+- 用户要求设置/配置/修改设置（例如“@OneThingAI 我想配置设置”）时：即使已设置完成，也调用 `onethingai_setup`，它会在文本编辑器中打开 `config.json`；再调用 `onethingai_get_settings`，把当前值（不含密钥）简要列出，并告诉用户可以直接在打开的文件中修改、保存即生效，或在对话里说要改什么。若 `openedInEditor` 为 false，告诉用户文件路径。
+- 用户明确只想改某一项且可用 `onethingai_update_settings` 完成时（例如“开启开发者模式”），直接修改，不必打开文件。
 
 ## 认证
 

@@ -48,7 +48,7 @@ test('first run: settings report setup needed, setup creates a complete config a
   if (POSIX) assert.equal((await stat(path)).mode & 0o777, 0o600);
 });
 
-test('setup never overwrites an existing file and does not reopen it once configured', async t => {
+test('setup never overwrites an existing file and opens it again when asked to configure', async t => {
   const directory = await temp(t);
   const { service, opened, path } = setup(directory);
   await service.call('onethingai_setup', {});
@@ -56,7 +56,13 @@ test('setup never overwrites an existing file and does not reopen it once config
   const again = await service.call('onethingai_setup', {});
   assert.equal(again.created, false);
   assert.equal(again.setupRequired, false);
-  assert.equal(opened.length, 1);
+  assert.equal(opened.length, 2);
+  assert.equal(again.openedInEditor, true);
+  assert.match(again.nextSteps, /已在文本编辑器中打开配置文件/);
+  assert.match(again.nextSteps, /saveToFolder/);
+  const quiet = await service.call('onethingai_setup', { openFile: false });
+  assert.equal(quiet.openedInEditor, false);
+  assert.equal(opened.length, 2);
   assert.equal(JSON.parse(await readFile(path, 'utf8')).apiKey, 'user-pasted-key');
   assert.equal(JSON.stringify(again).includes('user-pasted-key'), false);
 });

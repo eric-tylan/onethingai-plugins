@@ -46,7 +46,8 @@ The key never goes through the chat. If the file has a typo, the plugin reports 
 | `defaultModel` | `OIM25FE` | Used when a request does not name a model. Must be in `enabledModels`. |
 | `enabledModels` | all three | Selectable models: `OIM25FE`, `GIM3P4K`, `doubao-seedream-5-5-261028`. |
 | `availableModels` | | Reference list of supported models; editing it has no effect. |
-| `developerMode` | `false` | Set to `true` to get redacted request/response diagnostics. |
+| `showImages` | `true` | Generated images are returned as image content and shown in the desktop app. `false` returns links only. |
+| `developerMode` | `false` | `true` appends a full log after every image call, successful or not: method, URL, all request and response headers, and both bodies. The key is shown as `[REDACTED]` and base64 image data is omitted. |
 | `preferForAllImages` | `false` | `true` tells the skill to prefer this plugin for image requests that name no tool. |
 | `authorizationMethod` | `bearer` | Only Bearer is supported. |
 | `baseUrl` | `https://api-model.onethingai.com` | API address. Must be HTTPS. |
@@ -73,7 +74,7 @@ The key is looked up in this order: `ONETHINGAI_API_KEY`, the file named by `ONE
 
 The configured Seedream model ID is `doubao-seedream-5-5-261028`. Its exact ID, model-specific optional parameters and response formats still need upstream validation. Image inputs currently use URLs; local files require a separate upload integration. Image calls may incur API charges. No real image request has been tested or charged as part of this release.
 
-Dev Mode redacts credentials and omits base64/binary data from debug records. Generated image data remains available in normal results. Requests reject redirects and have a 120-second timeout. An unsupported model operation fails without silently switching models.
+Images are fetched from the returned HTTPS URLs (without the API key) or decoded from base64, up to 8 images of at most 20 MB each, and only when the bytes are PNG, JPEG, WebP or GIF; otherwise the URL is given instead. Dev Mode redacts credentials and omits base64/binary data from its log; usage counters such as `total_tokens` are shown. Requests reject redirects and have a 120-second timeout. An unsupported model operation fails without silently switching models.
 
 ## Development
 

@@ -1,5 +1,6 @@
 const DEFAULT_MAX_STRING_LENGTH = 4096;
-const SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|cookie|password|credential|前缀密钥|密钥/i;
+// Matches token, access_token, x-auth-token; not usage counters such as total_tokens.
+const SENSITIVE_KEY = /authorization|api[-_]?key|(^|[_-])token$|secret|cookie|password|credential|密钥/i;
 const BASE64_KEY = /^(b64_json|base64|data)$/i;
 const DATA_URL = /^data:image\/[a-z0-9.+-]+;base64,/i;
 
@@ -45,7 +46,7 @@ export function sanitizeHeaders(headers) {
   if (!headers) return result;
   const entries = typeof headers.entries === 'function' ? headers.entries() : Object.entries(headers);
   for (const [key, value] of entries) {
-    result[key] = /authorization|cookie|set-cookie|api[-_]?key|token|secret/i.test(key) ? '[REDACTED]' : String(value);
+    result[key] = SENSITIVE_KEY.test(key) ? '[REDACTED]' : String(value);
   }
   return result;
 }
@@ -63,14 +64,16 @@ export function sanitizeUrl(url) {
   }
 }
 
-export function createDebugRecord({ request, response, error } = {}, secrets = []) {
+export function createDebugRecord({ request, response, error, timing } = {}, secrets = [], { maxStringLength = 200000 } = {}) {
+  const options = { maxStringLength };
   const record = {
     request: request && {
-      url: sanitizeUrl(request.url), method: request.method, headers: sanitizeHeaders(request.headers), body: sanitizeDebug(request.body),
+      url: sanitizeUrl(request.url), method: request.method, headers: sanitizeHeaders(request.headers), body: sanitizeDebug(request.body, options), contentNote: request.contentNote,
     },
     response: response && {
-      status: response.status, headers: sanitizeHeaders(response.headers), body: sanitizeDebug(response.body),
+      status: response.status, headers: sanitizeHeaders(response.headers), body: sanitizeDebug(response.body, options),
     },
+    timing,
     error: error ? { name: sanitizeText(error.name || 'Error'), message: sanitizeText(error.message || ''), details: sanitizeDebug(error.details) } : undefined,
   };
   return redactSecretValues(record, secrets);

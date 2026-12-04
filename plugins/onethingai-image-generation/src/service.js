@@ -4,11 +4,13 @@ import { MODEL_MAP } from './models.js';
 import { SettingsStore, resolveApiKey } from './settings.js';
 import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
+import { presentImageResult, presentError } from './present.js';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
   enabledModels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: Object.values(MODEL_IDS) } },
-  developerMode: { type: 'boolean', description: '是否返回经过脱敏的请求和响应调试信息。默认 false。' },
+  showImages: { type: 'boolean', description: '是否把生成的图片直接显示在桌面应用中。默认 true。' },
+  developerMode: { type: 'boolean', description: '是否在每次调用后打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。默认 false。' },
   preferForAllImages: { type: 'boolean', description: 'Skill 是否优先使用 OneThingAI 处理未指定工具的图片请求；不覆盖用户明确的工具选择。' },
 };
 export const TOOL_DEFINITIONS = [
@@ -65,7 +67,42 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     ].filter(Boolean).join('\n');
   }
 
+  async function runImage(args) {
+    const config = await settings.read();
+    const selectedModel = args.model ?? config.defaultModel;
+    if (!config.enabledModels.includes(selectedModel)) throw new Error('所选模型未启用。');
+    if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? 'generate')) throw new Error('所选模型不支持此操作，请明确选择支持该操作的模型。');
+    const { value: key } = await findKey();
+    if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
+    const { model, operation = 'generate', ...input } = args;
+    const plugin = createOneThingAIPlugin({ fetchImpl });
+    await plugin.configure({ ...config, apiKey: key });
+    try {
+      const result = await plugin.execute(model, operation, input);
+      // Upstream output is untrusted and could echo credentials.
+      return { config, output: redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]) };
+    } catch (error) {
+      const safe = new Error('OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
+      safe.code = error.code;
+      safe.status = error.status;
+      safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 200000 }), [key]) : undefined;
+      throw safe;
+    }
+  }
+
   return {
+    /** MCP content for a tool call: images shown inline, dev-mode log appended. */
+    async respond(name, args = {}) {
+      try {
+        if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
+        const { config, output } = await runImage(args);
+        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, fetchImpl });
+      } catch (error) {
+        const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });
+        failure.content = presentError(error);
+        throw failure;
+      }
+    },
     async call(name, args = {}) {
       if (name === 'onethingai_setup') {
         const { created, migrated } = await settings.ensure();
@@ -93,26 +130,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       }
       if (name === 'onethingai_update_settings') return settings.update(args);
       if (name !== 'onethingai_image') throw new Error('未知 OneThingAI 工具');
-      const config = await settings.read();
-      const selectedModel = args.model ?? config.defaultModel;
-      if (!config.enabledModels.includes(selectedModel)) throw new Error('所选模型未启用。');
-      if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? 'generate')) throw new Error('所选模型不支持此操作，请明确选择支持该操作的模型。');
-      const { value: key } = await findKey();
-      if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
-      const { model, operation = 'generate', ...input } = args;
-      const plugin = createOneThingAIPlugin({ fetchImpl });
-      await plugin.configure({ ...config, apiKey: key });
-      try {
-        const result = await plugin.execute(model, operation, input);
-        // Upstream output is untrusted and could echo credentials.
-        return redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]);
-      } catch (error) {
-        const safe = new Error('OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
-        safe.code = error.code;
-        safe.status = error.status;
-        safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details), [key]) : undefined;
-        throw safe;
-      }
+      return (await runImage(args)).output;
     },
   };
 }

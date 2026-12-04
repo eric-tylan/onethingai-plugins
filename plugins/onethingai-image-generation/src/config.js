@@ -20,6 +20,7 @@ export const DEFAULT_ENDPOINTS = Object.freeze({
 export const DEFAULT_CONFIG = Object.freeze({
   defaultModel: MODEL_IDS.OIM25FE,
   enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
+  showImages: true,
   developerMode: false,
   preferForAllImages: false,
   authorizationMethod: 'bearer',
@@ -40,7 +41,7 @@ export function validateConfig(input = {}) {
   if (unknown.length) throw new Error(`enabledModels 中有不支持的模型：${unknown.join('、')}。可选值：${MODEL_LIST}`);
   config.enabledModels = [...new Set(config.enabledModels)];
   if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel（${config.defaultModel}）必须是 enabledModels 中的一个`);
-  for (const key of ['developerMode', 'preferForAllImages']) {
+  for (const key of ['showImages', 'developerMode', 'preferForAllImages']) {
     if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }
   config.baseUrl = requireHttpsUrl(config.baseUrl, 'baseUrl');
@@ -84,7 +85,8 @@ export const CONFIG_SCHEMA = Object.freeze({
     { key: 'apiKey', label: 'API 密钥', type: 'secret', description: '写在本机配置文件 config.json 的 apiKey 字段（或由运行环境提供），不进入聊天或工具参数。' },
     { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },
     { key: 'enabledModels', label: '可选模型', type: 'checkbox-group' },
-    { key: 'developerMode', label: '开发者模式', type: 'boolean', description: '默认关闭。开启后显示经过脱敏的请求和响应详情。' },
+    { key: 'showImages', label: '直接显示图片', type: 'boolean', description: '默认开启。生成的图片作为图片内容返回，在桌面应用中直接显示。' },
+    { key: 'developerMode', label: '开发者模式', type: 'boolean', description: '默认关闭。开启后在每次调用后打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。' },
     { key: 'preferForAllImages', label: '默认使用 OneThingAI 处理图片请求', type: 'boolean', description: 'Skill 优先使用本插件；尊重用户明确指定的其他工具。' },
     { key: 'baseUrl', label: 'API 地址', type: 'string' },
     { key: 'endpoints', label: '接口路径', type: 'object' },

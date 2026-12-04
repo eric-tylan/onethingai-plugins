@@ -14,7 +14,8 @@ const CONFIG_NOTES = Object.freeze([
   'apiKey：在两个英文引号之间粘贴你的 OneThingAI API Key（只要密钥本身，不要加 Bearer）。不要把密钥发到聊天里。',
   'defaultModel：没有指定模型时使用的模型，必须是 enabledModels 中的一个。',
   'enabledModels：允许使用的模型。可选值见 availableModels（availableModels 仅供参考，修改它不起作用）。',
-  'developerMode：默认 false。改成 true（不加引号）后，出错时会显示脱敏的请求/响应详情。',
+  'showImages：默认 true，生成的图片直接在桌面应用中显示；改成 false 则只给图片链接。',
+  'developerMode：默认 false。改成 true（不加引号）后，每次调用后都会打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。',
   'preferForAllImages：改成 true 时，没有指定工具的图片请求默认交给本插件。',
   'baseUrl、endpoints、requestTimeoutSeconds：OneThingAI 接口地址与超时，一般不需要修改。',
 ]);
@@ -91,8 +92,8 @@ export class SettingsStore {
 
   update(patch) {
     return this.#serial(async () => {
-      const allowed = ['defaultModel', 'enabledModels', 'developerMode', 'preferForAllImages'];
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、Dev Mode 和默认图片工具偏好。');
+      const allowed = ['defaultModel', 'enabledModels', 'showImages', 'developerMode', 'preferForAllImages'];
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、图片显示、Dev Mode 和默认图片工具偏好。');
       const raw = await this.readRaw();
       const config = validateConfig({ ...await this.read(), ...patch });
       await this.#write(config, typeof raw?.apiKey === 'string' ? raw.apiKey : '');
@@ -115,7 +116,7 @@ export class SettingsStore {
     try {
       const legacy = JSON.parse(await readFile(join(this.directory, LEGACY_SETTINGS_FILE), 'utf8'));
       const picked = {};
-      for (const key of ['defaultModel', 'enabledModels', 'developerMode', 'preferForAllImages']) if (legacy?.[key] !== undefined) picked[key] = legacy[key];
+      for (const key of ['defaultModel', 'enabledModels', 'showImages', 'developerMode', 'preferForAllImages']) if (legacy?.[key] !== undefined) picked[key] = legacy[key];
       return picked;
     } catch { return {}; }
   }
@@ -127,6 +128,7 @@ export class SettingsStore {
       defaultModel: config.defaultModel,
       enabledModels: config.enabledModels,
       availableModels: MODEL_SUMMARIES,
+      showImages: config.showImages,
       developerMode: config.developerMode,
       preferForAllImages: config.preferForAllImages,
       authorizationMethod: config.authorizationMethod,

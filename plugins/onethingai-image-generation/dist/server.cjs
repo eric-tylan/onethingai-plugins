@@ -17081,6 +17081,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var DEFAULT_CONFIG = Object.freeze({
     defaultModel: MODEL_IDS.OIM25FE,
     enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
+    showImages: true,
     developerMode: false,
     preferForAllImages: false,
     authorizationMethod: "bearer",
@@ -17099,7 +17100,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (unknown.length) throw new Error(`enabledModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknown.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
     config.enabledModels = [...new Set(config.enabledModels)];
     if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel\uFF08${config.defaultModel}\uFF09\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A`);
-    for (const key of ["developerMode", "preferForAllImages"]) {
+    for (const key of ["showImages", "developerMode", "preferForAllImages"]) {
       if (typeof config[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
     }
     config.baseUrl = requireHttpsUrl(config.baseUrl, "baseUrl");
@@ -17142,7 +17143,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       { key: "apiKey", label: "API \u5BC6\u94A5", type: "secret", description: "\u5199\u5728\u672C\u673A\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey \u5B57\u6BB5\uFF08\u6216\u7531\u8FD0\u884C\u73AF\u5883\u63D0\u4F9B\uFF09\uFF0C\u4E0D\u8FDB\u5165\u804A\u5929\u6216\u5DE5\u5177\u53C2\u6570\u3002" },
       { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
       { key: "enabledModels", label: "\u53EF\u9009\u6A21\u578B", type: "checkbox-group" },
-      { key: "developerMode", label: "\u5F00\u53D1\u8005\u6A21\u5F0F", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u663E\u793A\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8BE6\u60C5\u3002" },
+      { key: "showImages", label: "\u76F4\u63A5\u663E\u793A\u56FE\u7247", type: "boolean", description: "\u9ED8\u8BA4\u5F00\u542F\u3002\u751F\u6210\u7684\u56FE\u7247\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u5728\u684C\u9762\u5E94\u7528\u4E2D\u76F4\u63A5\u663E\u793A\u3002" },
+      { key: "developerMode", label: "\u5F00\u53D1\u8005\u6A21\u5F0F", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u5728\u6BCF\u6B21\u8C03\u7528\u540E\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002" },
       { key: "preferForAllImages", label: "\u9ED8\u8BA4\u4F7F\u7528 OneThingAI \u5904\u7406\u56FE\u7247\u8BF7\u6C42", type: "boolean", description: "Skill \u4F18\u5148\u4F7F\u7528\u672C\u63D2\u4EF6\uFF1B\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002" },
       { key: "baseUrl", label: "API \u5730\u5740", type: "string" },
       { key: "endpoints", label: "\u63A5\u53E3\u8DEF\u5F84", type: "object" },
@@ -17187,7 +17189,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
 
   // src/sanitize.js
   var DEFAULT_MAX_STRING_LENGTH = 4096;
-  var SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|cookie|password|credential|前缀密钥|密钥/i;
+  var SENSITIVE_KEY = /authorization|api[-_]?key|(^|[_-])token$|secret|cookie|password|credential|密钥/i;
   var BASE64_KEY = /^(b64_json|base64|data)$/i;
   var DATA_URL = /^data:image\/[a-z0-9.+-]+;base64,/i;
   function omitted(label, length) {
@@ -17227,7 +17229,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (!headers) return result;
     const entries = typeof headers.entries === "function" ? headers.entries() : Object.entries(headers);
     for (const [key, value] of entries) {
-      result[key] = /authorization|cookie|set-cookie|api[-_]?key|token|secret/i.test(key) ? "[REDACTED]" : String(value);
+      result[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : String(value);
     }
     return result;
   }
@@ -17243,19 +17245,22 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       return String(url).replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, "$1=[REDACTED]");
     }
   }
-  function createDebugRecord({ request, response, error } = {}, secrets = []) {
+  function createDebugRecord({ request, response, error, timing } = {}, secrets = [], { maxStringLength = 2e5 } = {}) {
+    const options = { maxStringLength };
     const record = {
       request: request && {
         url: sanitizeUrl(request.url),
         method: request.method,
         headers: sanitizeHeaders(request.headers),
-        body: sanitizeDebug(request.body)
+        body: sanitizeDebug(request.body, options),
+        contentNote: request.contentNote
       },
       response: response && {
         status: response.status,
         headers: sanitizeHeaders(response.headers),
-        body: sanitizeDebug(response.body)
+        body: sanitizeDebug(response.body, options)
       },
+      timing,
       error: error ? { name: sanitizeText(error.name || "Error"), message: sanitizeText(error.message || ""), details: sanitizeDebug(error.details) } : void 0
     };
     return redactSecretValues(record, secrets);
@@ -17284,14 +17289,22 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     async request(request, { apiKey, developerMode = false, timeoutMs = 12e4, parse } = {}) {
       if (typeof apiKey !== "string" || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error("\u672A\u914D\u7F6E\u6709\u6548\u7684 OneThingAI API \u5BC6\u94A5");
       const headers = { ...request.headers || {}, Authorization: `Bearer ${apiKey}` };
-      const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body };
+      const debugRequest = {
+        url: request.url,
+        method: request.method,
+        headers,
+        body: request.debugBody ?? request.body,
+        contentNote: typeof FormData !== "undefined" && request.body instanceof FormData ? "multipart/form-data\uFF1BContent-Type \u4E0E boundary \u7531\u8FD0\u884C\u65F6\u81EA\u52A8\u6DFB\u52A0" : void 0
+      };
+      const started = Date.now();
+      const timing = () => ({ startedAt: new Date(started).toISOString(), durationMs: Date.now() - started });
       let response;
       let responseBody;
       try {
         response = this.sdk?.request ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body }) : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
         responseBody = await readBody(response);
       } catch (error) {
-        const debug2 = developerMode ? createDebugRecord({ request: debugRequest, error }, [apiKey]) : void 0;
+        const debug2 = developerMode ? createDebugRecord({ request: debugRequest, error, timing: timing() }, [apiKey]) : void 0;
         const wrapped = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25");
         wrapped.code = "NETWORK_ERROR";
         wrapped.details = developerMode ? debug2 : void 0;
@@ -17305,7 +17318,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         }
       }
       const responseInfo = { status: response.status, headers: headersToObject(response.headers), body: parsed };
-      const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo }, [apiKey]) : void 0;
+      const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo, timing: timing() }, [apiKey]) : void 0;
       if (!response.ok) {
         const error = new Error("OneThingAI \u4E0A\u6E38\u8BF7\u6C42\u5931\u8D25");
         error.code = "UPSTREAM_ERROR";
@@ -17586,7 +17599,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     "apiKey\uFF1A\u5728\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\u7C98\u8D34\u4F60\u7684 OneThingAI API Key\uFF08\u53EA\u8981\u5BC6\u94A5\u672C\u8EAB\uFF0C\u4E0D\u8981\u52A0 Bearer\uFF09\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002",
     "defaultModel\uFF1A\u6CA1\u6709\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A\u3002",
     "enabledModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u6A21\u578B\u3002\u53EF\u9009\u503C\u89C1 availableModels\uFF08availableModels \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4FEE\u6539\u5B83\u4E0D\u8D77\u4F5C\u7528\uFF09\u3002",
-    "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u51FA\u9519\u65F6\u4F1A\u663E\u793A\u8131\u654F\u7684\u8BF7\u6C42/\u54CD\u5E94\u8BE6\u60C5\u3002",
+    "showImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u5728\u684C\u9762\u5E94\u7528\u4E2D\u663E\u793A\uFF1B\u6539\u6210 false \u5219\u53EA\u7ED9\u56FE\u7247\u94FE\u63A5\u3002",
+    "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u6BCF\u6B21\u8C03\u7528\u540E\u90FD\u4F1A\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002",
     "preferForAllImages\uFF1A\u6539\u6210 true \u65F6\uFF0C\u6CA1\u6709\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\u9ED8\u8BA4\u4EA4\u7ED9\u672C\u63D2\u4EF6\u3002",
     "baseUrl\u3001endpoints\u3001requestTimeoutSeconds\uFF1AOneThingAI \u63A5\u53E3\u5730\u5740\u4E0E\u8D85\u65F6\uFF0C\u4E00\u822C\u4E0D\u9700\u8981\u4FEE\u6539\u3002"
   ]);
@@ -17670,8 +17684,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     }
     update(patch) {
       return this.#serial(async () => {
-        const allowed = ["defaultModel", "enabledModels", "developerMode", "preferForAllImages"];
-        if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002");
+        const allowed = ["defaultModel", "enabledModels", "showImages", "developerMode", "preferForAllImages"];
+        if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001\u56FE\u7247\u663E\u793A\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002");
         const raw = await this.readRaw();
         const config = validateConfig({ ...await this.read(), ...patch });
         await this.#write(config, typeof raw?.apiKey === "string" ? raw.apiKey : "");
@@ -17692,7 +17706,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       try {
         const legacy = JSON.parse(await (0, import_promises.readFile)((0, import_node_path.join)(this.directory, LEGACY_SETTINGS_FILE), "utf8"));
         const picked = {};
-        for (const key of ["defaultModel", "enabledModels", "developerMode", "preferForAllImages"]) if (legacy?.[key] !== void 0) picked[key] = legacy[key];
+        for (const key of ["defaultModel", "enabledModels", "showImages", "developerMode", "preferForAllImages"]) if (legacy?.[key] !== void 0) picked[key] = legacy[key];
         return picked;
       } catch {
         return {};
@@ -17705,6 +17719,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         defaultModel: config.defaultModel,
         enabledModels: config.enabledModels,
         availableModels: MODEL_SUMMARIES,
+        showImages: config.showImages,
         developerMode: config.developerMode,
         preferForAllImages: config.preferForAllImages,
         authorizationMethod: config.authorizationMethod,
@@ -17816,11 +17831,134 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     });
   }
 
+  // src/present.js
+  var MAX_IMAGES = 8;
+  var MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+  var IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
+  var DATA_URL2 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
+  async function presentImageResult(output, { showImages = true, developerMode = false, fetchImpl = globalThis.fetch } = {}) {
+    const images = Array.isArray(output?.result?.images) ? output.result.images : [];
+    const content = [];
+    const shown = [];
+    if (showImages) {
+      for (const [index, image] of images.slice(0, MAX_IMAGES).entries()) {
+        const block = await toImageBlock(image, fetchImpl).catch(() => void 0);
+        if (block) {
+          content.push(block);
+          shown.push(index);
+        }
+      }
+    }
+    const summary = {
+      model: output.model,
+      operation: output.operation,
+      imageCount: images.length,
+      images: images.map((image, index) => ({
+        index: index + 1,
+        url: typeof image.url === "string" && !image.url.startsWith("data:") ? image.url : void 0,
+        shownInline: shown.includes(index),
+        size: image.size,
+        revisedPrompt: image.revisedPrompt,
+        name: image.name,
+        zIndex: image.zIndex,
+        textRecognition: image.textRecognition
+      })),
+      display: showImages ? shown.length ? "\u56FE\u7247\u5DF2\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u8BF7\u76F4\u63A5\u5C55\u793A\u7ED9\u7528\u6237\uFF1B\u5982\u754C\u9762\u672A\u663E\u793A\uFF0C\u518D\u9644\u4E0A url\u3002" : "\u65E0\u6CD5\u5185\u5D4C\u56FE\u7247\uFF0C\u8BF7\u628A url \u4EE5\u56FE\u7247\u94FE\u63A5\u5F62\u5F0F\u5C55\u793A\u7ED9\u7528\u6237\u3002" : "showImages \u5DF2\u5173\u95ED\uFF1A\u53EA\u63D0\u4F9B\u56FE\u7247 url\u3002",
+      usage: output.result?.usage,
+      provisional: output.result?.provisional || void 0
+    };
+    content.unshift({ type: "text", text: JSON.stringify(stripImageData(summary), null, 2) });
+    if (developerMode && output.debug) content.push({ type: "text", text: formatDevLog(output.debug) });
+    return content;
+  }
+  function presentError(error) {
+    const content = [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }];
+    if (error.details) content.push({ type: "text", text: formatDevLog(error.details) });
+    return content;
+  }
+  async function toImageBlock(image, fetchImpl) {
+    const inline = typeof image.b64Json === "string" ? image.b64Json : typeof image.b64_json === "string" ? image.b64_json : void 0;
+    if (inline) {
+      const match = inline.match(DATA_URL2);
+      const data = (match ? match[2] : inline).replace(/\s+/g, "");
+      const mimeType2 = match?.[1] ?? sniffMime(Buffer.from(data.slice(0, 32), "base64")) ?? mimeFromFormat(image.outputFormat);
+      if (!mimeType2 || Buffer.byteLength(data, "base64") > MAX_IMAGE_BYTES) return void 0;
+      return { type: "image", data, mimeType: mimeType2 };
+    }
+    if (typeof image.url !== "string") return void 0;
+    const dataUrl = image.url.match(DATA_URL2);
+    if (dataUrl) return { type: "image", data: dataUrl[2].replace(/\s+/g, ""), mimeType: dataUrl[1].toLowerCase() };
+    if (!/^https:\/\//i.test(image.url) || typeof fetchImpl !== "function") return void 0;
+    const response = await fetchImpl(image.url, { redirect: "follow", signal: AbortSignal.timeout(6e4) });
+    if (!response.ok || response.url && !/^https:\/\//i.test(response.url)) return void 0;
+    if (Number(response.headers?.get?.("content-length")) > MAX_IMAGE_BYTES) return void 0;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return void 0;
+    const declared = String(response.headers?.get?.("content-type") ?? "").split(";")[0].trim().toLowerCase();
+    const mimeType = sniffMime(bytes) ?? (declared.startsWith("image/") ? declared : void 0);
+    if (!mimeType) return void 0;
+    return { type: "image", data: bytes.toString("base64"), mimeType };
+  }
+  function sniffMime(bytes) {
+    if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return "image/png";
+    if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return "image/jpeg";
+    if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WEBP") return "image/webp";
+    if (bytes.length >= 6 && bytes.toString("ascii", 0, 3) === "GIF") return "image/gif";
+    return void 0;
+  }
+  function mimeFromFormat(format) {
+    const value = String(format ?? "").toLowerCase();
+    return { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" }[value];
+  }
+  function stripImageData(value) {
+    if (Array.isArray(value)) return value.map(stripImageData);
+    if (value && typeof value === "object") {
+      const result = {};
+      for (const [key, item] of Object.entries(value)) {
+        if (item === void 0) continue;
+        result[key] = IMAGE_DATA_KEY.test(key) && typeof item === "string" ? `[\u56FE\u7247\u6570\u636E ${item.length} \u5B57\u7B26\uFF0C\u5DF2\u7701\u7565]` : stripImageData(item);
+      }
+      return result;
+    }
+    if (typeof value === "string" && DATA_URL2.test(value)) return `[\u56FE\u7247\u6570\u636E ${value.length} \u5B57\u7B26\uFF0C\u5DF2\u7701\u7565]`;
+    return value;
+  }
+  function formatDevLog(debug = {}) {
+    const lines = ["===== OneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94 ====="];
+    const { request, response, error, timing } = debug;
+    if (request) {
+      lines.push("", `\u25B6 \u8BF7\u6C42${timing?.startedAt ? `\uFF08${timing.startedAt}\uFF09` : ""}`, `${request.method ?? ""} ${request.url ?? ""}`.trim(), "\u8BF7\u6C42\u5934\uFF1A");
+      lines.push(...headerLines(request.headers));
+      if (request.contentNote) lines.push(`  (${request.contentNote})`);
+      lines.push("\u8BF7\u6C42\u4F53\uFF1A", formatBody(request.body));
+    }
+    if (response) {
+      lines.push("", `\u25C0 \u54CD\u5E94\uFF1AHTTP ${response.status}${timing?.durationMs !== void 0 ? `\uFF08\u8017\u65F6 ${timing.durationMs} ms\uFF09` : ""}`, "\u54CD\u5E94\u5934\uFF1A");
+      lines.push(...headerLines(response.headers));
+      lines.push("\u54CD\u5E94\u4F53\uFF1A", formatBody(response.body));
+    }
+    if (error) {
+      lines.push("", `\u2716 \u7F51\u7EDC\u9519\u8BEF${timing?.durationMs !== void 0 ? `\uFF08\u8017\u65F6 ${timing.durationMs} ms\uFF09` : ""}\uFF1A${error.name ?? "Error"}: ${error.message ?? ""}`);
+    }
+    lines.push("", "\uFF08Authorization \u7B49\u5BC6\u94A5\u5DF2\u9690\u85CF\uFF1B\u56FE\u7247 base64 \u6570\u636E\u5DF2\u7701\u7565\u3002\uFF09");
+    return lines.join("\n");
+  }
+  function headerLines(headers) {
+    const entries = Object.entries(headers ?? {});
+    return entries.length ? entries.map(([key, value]) => `  ${key}: ${value}`) : ["  \uFF08\u65E0\uFF09"];
+  }
+  function formatBody(body) {
+    if (body === void 0 || body === null || body === "") return "  \uFF08\u7A7A\uFF09";
+    if (typeof body === "string") return body.split("\n").map((line) => `  ${line}`).join("\n");
+    return JSON.stringify(body, null, 2).split("\n").map((line) => `  ${line}`).join("\n");
+  }
+
   // src/service.js
   var settingsProperties = {
     defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
     enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
-    developerMode: { type: "boolean", description: "\u662F\u5426\u8FD4\u56DE\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8C03\u8BD5\u4FE1\u606F\u3002\u9ED8\u8BA4 false\u3002" },
+    showImages: { type: "boolean", description: "\u662F\u5426\u628A\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u663E\u793A\u5728\u684C\u9762\u5E94\u7528\u4E2D\u3002\u9ED8\u8BA4 true\u3002" },
+    developerMode: { type: "boolean", description: "\u662F\u5426\u5728\u6BCF\u6B21\u8C03\u7528\u540E\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002\u9ED8\u8BA4 false\u3002" },
     preferForAllImages: { type: "boolean", description: "Skill \u662F\u5426\u4F18\u5148\u4F7F\u7528 OneThingAI \u5904\u7406\u672A\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\uFF1B\u4E0D\u8986\u76D6\u7528\u6237\u660E\u786E\u7684\u5DE5\u5177\u9009\u62E9\u3002" }
   };
   var TOOL_DEFINITIONS = [
@@ -17885,7 +18023,41 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         "\u4FDD\u5B58\u540E\u544A\u8BC9\u6211\u201C\u597D\u4E86\u201D\uFF0C\u6211\u4F1A\u68C0\u67E5\u914D\u7F6E\u662F\u5426\u751F\u6548\u3002"
       ].filter(Boolean).join("\n");
     }
+    async function runImage(args) {
+      const config = await settings.read();
+      const selectedModel = args.model ?? config.defaultModel;
+      if (!config.enabledModels.includes(selectedModel)) throw new Error("\u6240\u9009\u6A21\u578B\u672A\u542F\u7528\u3002");
+      if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? "generate")) throw new Error("\u6240\u9009\u6A21\u578B\u4E0D\u652F\u6301\u6B64\u64CD\u4F5C\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u652F\u6301\u8BE5\u64CD\u4F5C\u7684\u6A21\u578B\u3002");
+      const { value: key } = await findKey();
+      if (!key) throw new Error(`\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5148\u8C03\u7528 onethingai_setup\uFF0C\u7136\u540E\u7531\u7528\u6237\u628A API Key \u7C98\u8D34\u5230 ${settings.path} \u7684 apiKey \u4E2D\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002`);
+      const { model, operation = "generate", ...input } = args;
+      const plugin = createOneThingAIPlugin({ fetchImpl });
+      await plugin.configure({ ...config, apiKey: key });
+      try {
+        const result = await plugin.execute(model, operation, input);
+        return { config, output: redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]) };
+      } catch (error) {
+        const safe = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6A21\u578B\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
+        safe.code = error.code;
+        safe.status = error.status;
+        safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 2e5 }), [key]) : void 0;
+        throw safe;
+      }
+    }
     return {
+      /** MCP content for a tool call: images shown inline, dev-mode log appended. */
+      async respond(name, args = {}) {
+        try {
+          if (name !== "onethingai_image") return [{ type: "text", text: JSON.stringify(await this.call(name, args)) }];
+          const { config, output } = await runImage(args);
+          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, fetchImpl });
+        } catch (error) {
+          const failure = new Error(error.message);
+          Object.assign(failure, { code: error.code, status: error.status, details: error.details });
+          failure.content = presentError(error);
+          throw failure;
+        }
+      },
       async call(name, args = {}) {
         if (name === "onethingai_setup") {
           const { created, migrated } = await settings.ensure();
@@ -17927,31 +18099,13 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         }
         if (name === "onethingai_update_settings") return settings.update(args);
         if (name !== "onethingai_image") throw new Error("\u672A\u77E5 OneThingAI \u5DE5\u5177");
-        const config = await settings.read();
-        const selectedModel = args.model ?? config.defaultModel;
-        if (!config.enabledModels.includes(selectedModel)) throw new Error("\u6240\u9009\u6A21\u578B\u672A\u542F\u7528\u3002");
-        if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? "generate")) throw new Error("\u6240\u9009\u6A21\u578B\u4E0D\u652F\u6301\u6B64\u64CD\u4F5C\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u652F\u6301\u8BE5\u64CD\u4F5C\u7684\u6A21\u578B\u3002");
-        const { value: key } = await findKey();
-        if (!key) throw new Error(`\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5148\u8C03\u7528 onethingai_setup\uFF0C\u7136\u540E\u7531\u7528\u6237\u628A API Key \u7C98\u8D34\u5230 ${settings.path} \u7684 apiKey \u4E2D\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002`);
-        const { model, operation = "generate", ...input } = args;
-        const plugin = createOneThingAIPlugin({ fetchImpl });
-        await plugin.configure({ ...config, apiKey: key });
-        try {
-          const result = await plugin.execute(model, operation, input);
-          return redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]);
-        } catch (error) {
-          const safe = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6A21\u578B\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
-          safe.code = error.code;
-          safe.status = error.status;
-          safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details), [key]) : void 0;
-          throw safe;
-        }
+        return (await runImage(args)).output;
       }
     };
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.3.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.4.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));
@@ -17960,10 +18114,9 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     try {
       const validate = validators.get(params.name);
       if (!validate || !validate(params.arguments ?? {})) throw new Error("\u5DE5\u5177\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u6839\u636E\u5DE5\u5177\u5B57\u6BB5\u91CD\u8BD5\u3002");
-      const result = await service.call(params.name, params.arguments ?? {});
-      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+      return { content: await service.respond(params.name, params.arguments ?? {}) };
     } catch (error) {
-      return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status, debug: error.details }) }] };
+      return { isError: true, content: error.content ?? [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }] };
     }
   });
   server.connect(new StdioServerTransport()).catch(() => {

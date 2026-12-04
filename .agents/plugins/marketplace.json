@@ -1,0 +1,20 @@
+{
+  "name": "personal-onethingai",
+  "interface": {
+    "displayName": "Personal OneThingAI"
+  },
+  "plugins": [
+    {
+      "name": "onethingai-image-generation",
+      "source": {
+        "source": "local",
+        "path": "./plugins/onethingai-image-generation"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_USE"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

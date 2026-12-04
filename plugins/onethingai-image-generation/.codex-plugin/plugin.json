@@ -1,0 +1,29 @@
+{
+  "name": "onethingai-image-generation",
+  "version": "0.1.0",
+  "description": "OneThingAI 图像生成与编辑，支持多模型、参考图、图层拆分和 OCR。",
+  "author": {
+    "name": "Personal"
+  },
+  "license": "MIT",
+  "keywords": [
+    "OneThingAI",
+    "image generation",
+    "image editing",
+    "OCR"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "OneThingAI 图像生成",
+    "shortDescription": "使用 OneThingAI 生成和编辑图像",
+    "longDescription": "集成 OIM25FE、GIM3P4K 和 Seedream 5.5（豆包），支持文本生成、图像编辑、参考图生成、透明背景、图层拆分及 OCR。",
+    "developerName": "Personal",
+    "category": "Productivity",
+    "capabilities": [
+      "Read",
+      "Write"
+    ],
+    "brandColor": "#2563EB",
+    "screenshots": []
+  }
+}

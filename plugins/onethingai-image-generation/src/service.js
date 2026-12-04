@@ -11,6 +11,7 @@ export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
   enabledModels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: Object.values(MODEL_IDS) } },
   showImages: { type: 'boolean', description: '是否把生成的图片直接显示在桌面应用中。默认 true。' },
+  saveToFolder: { type: 'boolean', description: '是否把图片永久保存到 saveFolder。默认 false（只临时存放用于显示，24 小时后自动删除）。' },
   developerMode: { type: 'boolean', description: '是否在每次调用后打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。默认 false。' },
   preferForAllImages: { type: 'boolean', description: 'Skill 是否优先使用 OneThingAI 处理未指定工具的图片请求；不覆盖用户明确的工具选择。' },
 };
@@ -46,6 +47,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   };
 
   async function status() {
+    await settings.addMissingFields?.().catch(() => {});
     const { exists, config, error } = await settings.inspect();
     let auth = {};
     let keyError;
@@ -69,6 +71,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   async function runImage(args) {
+    await settings.addMissingFields?.().catch(() => {});
     const config = await settings.read();
     const selectedModel = args.model ?? config.defaultModel;
     if (!config.enabledModels.includes(selectedModel)) throw new Error('所选模型未启用。');
@@ -97,7 +100,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       try {
         if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
         const { config, output } = await runImage(args);
-        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, imageDirectory: config.imageDirectory, logDirectory: join(settings.directory, 'logs'), fetchImpl });
+        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
       } catch (error) {
         const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });
         failure.content = await presentError(error, { logDirectory: join(settings.directory, 'logs') });

@@ -17,7 +17,7 @@ async function setup(t, fileEdits = {}) {
   const settings = new SettingsStore(directory);
   await settings.ensure();
   const raw = JSON.parse(await readFile(settings.path, 'utf8'));
-  await writeFile(settings.path, JSON.stringify({ ...raw, apiKey: KEY, imageDirectory: join(directory, 'images'), ...fileEdits }));
+  await writeFile(settings.path, JSON.stringify({ ...raw, apiKey: KEY, tempFolder: join(directory, 'temp'), saveFolder: join(directory, 'saved'), ...fileEdits }));
   return settings;
 }
 function api(body, { status = 200, headers = { 'content-type': 'application/json', 'x-request-id': 'req-123', 'x-ratelimit-remaining-tokens': '999' } } = {}) {
@@ -53,7 +53,7 @@ test('images are shown inline by default, from URLs and base64, without the key 
   assert.deepEqual(await readFile(fileURLToPath(links[0][2])), PNG);
   assert.deepEqual(await readFile(fileURLToPath(links[1][2])), JPEG);
   assert.match(links[1][2], /onethingai-\d{8}-\d{6}-\d{3}-2\.jpg$/);
-  assert.equal(summary.images[0].savedTo, fileURLToPath(links[0][2]));
+  assert.equal(summary.images[0].tempFile, fileURLToPath(links[0][2]));
   assert.match(instructions, /不要声称/);
   assert.equal(content.some(block => block.type === 'text' && block.text.includes('开发者模式')), false);
 });

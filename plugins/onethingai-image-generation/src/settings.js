@@ -3,19 +3,22 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DEFAULT_CONFIG, MODEL_SUMMARIES, validateConfig } from './config.js';
+import { defaultFolders } from './folders.js';
 
 export const CONFIG_FILE = 'config.json';
 const LEGACY_SETTINGS_FILE = 'settings.json';
 const LEGACY_KEY_FILE = 'api-key';
 const POSIX = process.platform !== 'win32';
+const SETTING_KEYS = ['showImages', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode'];
 
 const CONFIG_NOTES = Object.freeze([
   '这是 OneThingAI 图像插件的配置文件。改完保存即可，下次使用时自动生效，无需重启。',
   'apiKey：在两个英文引号之间粘贴你的 OneThingAI API Key（只要密钥本身，不要加 Bearer）。不要把密钥发到聊天里。',
   'defaultModel：没有指定模型时使用的模型，必须是 enabledModels 中的一个。',
   'enabledModels：允许使用的模型。可选值见 availableModels（availableModels 仅供参考，修改它不起作用）。',
-  'showImages：默认 true，生成的图片保存到本机并直接显示在对话中；改成 false 则只给图片链接。',
-  'imageDirectory：图片保存的文件夹，留空 "" 表示 ~/Pictures/OneThingAI。路径最好只用英文、不含空格，否则桌面应用可能无法显示。',
+  'showImages：默认 true，生成的图片直接显示在对话中；改成 false 则只给图片链接。',
+  'saveToFolder：默认 false。改成 true 后，图片（以后也包括视频）永久保存到 saveFolder；为 false 时只临时放在 tempFolder 以便显示，24 小时后自动删除。',
+  'saveFolder / tempFolder：永久保存和临时存放的文件夹，已按本机系统填好默认值，可改成其他完整路径。路径最好只用英文、不含空格，否则桌面应用可能无法显示图片。',
   'developerMode：默认 false。改成 true（不加引号）后，每次调用后都会打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。',
   'preferForAllImages：改成 true 时，没有指定工具的图片请求默认交给本插件。',
   'baseUrl、endpoints、requestTimeoutSeconds：OneThingAI 接口地址与超时，一般不需要修改。',
@@ -67,6 +70,17 @@ export class SettingsStore {
     try { return validateConfig(raw); } catch (error) { throw new ConfigFileError(`配置文件 ${this.path} 中的设置有误：${error.message}`, this.path); }
   }
 
+  /** Older files gain new fields (with this system's default folders) so users can see and edit them. */
+  addMissingFields() {
+    return this.#serial(async () => {
+      const raw = await this.readRaw().catch(() => undefined);
+      if (!raw || !SETTING_KEYS.some(key => !(key in raw))) return;
+      let config;
+      try { config = validateConfig(raw); } catch { return; }
+      await this.#write(config, typeof raw.apiKey === 'string' ? raw.apiKey : '');
+    });
+  }
+
   /** Non-throwing status for the settings and setup tools. */
   async inspect() {
     const exists = await fileExists(this.path);
@@ -93,8 +107,8 @@ export class SettingsStore {
 
   update(patch) {
     return this.#serial(async () => {
-      const allowed = ['defaultModel', 'enabledModels', 'showImages', 'developerMode', 'preferForAllImages'];
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、图片显示、Dev Mode 和默认图片工具偏好。');
+      const allowed = ['defaultModel', 'enabledModels', 'showImages', 'saveToFolder', 'developerMode', 'preferForAllImages'];
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、图片显示、永久保存开关、Dev Mode 和默认图片工具偏好。文件夹路径请在配置文件中修改。');
       const raw = await this.readRaw();
       const config = validateConfig({ ...await this.read(), ...patch });
       await this.#write(config, typeof raw?.apiKey === 'string' ? raw.apiKey : '');
@@ -117,12 +131,13 @@ export class SettingsStore {
     try {
       const legacy = JSON.parse(await readFile(join(this.directory, LEGACY_SETTINGS_FILE), 'utf8'));
       const picked = {};
-      for (const key of ['defaultModel', 'enabledModels', 'showImages', 'developerMode', 'preferForAllImages']) if (legacy?.[key] !== undefined) picked[key] = legacy[key];
+      for (const key of ['defaultModel', 'enabledModels', 'showImages', 'saveToFolder', 'developerMode', 'preferForAllImages']) if (legacy?.[key] !== undefined) picked[key] = legacy[key];
       return picked;
     } catch { return {}; }
   }
 
   async #write(config, apiKey, flag) {
+    const folders = defaultFolders();
     const document = {
       _说明: CONFIG_NOTES,
       apiKey,
@@ -130,7 +145,9 @@ export class SettingsStore {
       enabledModels: config.enabledModels,
       availableModels: MODEL_SUMMARIES,
       showImages: config.showImages,
-      imageDirectory: config.imageDirectory,
+      saveToFolder: config.saveToFolder,
+      saveFolder: config.saveFolder || folders.saveFolder,
+      tempFolder: config.tempFolder || folders.tempFolder,
       developerMode: config.developerMode,
       preferForAllImages: config.preferForAllImages,
       authorizationMethod: config.authorizationMethod,

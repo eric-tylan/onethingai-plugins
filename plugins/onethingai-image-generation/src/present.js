@@ -1,9 +1,9 @@
 // Turns service results into MCP content. Hosts such as Codex hand image blocks
 // to the model, not the chat, so images are also saved to files and the model is
 // told to put a ready-made Markdown image (file:// URL) into its reply.
-import { mkdir, writeFile } from 'node:fs/promises';
-import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { defaultFolders, resolveFolder } from './folders.js';
 import { pathToFileURL } from 'node:url';
 
 const MAX_IMAGES = 8;
@@ -11,24 +11,43 @@ const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 
-export function defaultImageDirectory() {
-  return join(homedir(), 'Pictures', 'OneThingAI');
+const TEMP_RETENTION_MS = 24 * 60 * 60 * 1000;
+const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
+
+/** Permanent folder when saveToFolder is true, otherwise the temp folder (display only). */
+export function mediaFolder({ saveToFolder = false, saveFolder, tempFolder } = {}) {
+  const defaults = defaultFolders();
+  return saveToFolder
+    ? { path: resolveFolder(saveFolder, defaults.saveFolder), permanent: true }
+    : { path: resolveFolder(tempFolder, defaults.tempFolder), permanent: false };
 }
 
-export function resolveImageDirectory(configured) {
-  const value = String(configured ?? '').trim();
-  if (!value) return defaultImageDirectory();
-  if (value === '~' || value.startsWith('~/') || value.startsWith('~\\')) return join(homedir(), value.slice(2));
-  return resolve(value);
+/** Deletes this plugin's own media files older than the retention period from the temp folder. */
+export async function cleanTempFolder(folder, now = Date.now(), retentionMs = TEMP_RETENTION_MS) {
+  let names;
+  try { names = await readdir(folder); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    if (!MEDIA_FILE.test(name)) continue;
+    const path = join(folder, name);
+    try {
+      const info = await stat(path);
+      if (info.isFile() && now - info.mtimeMs > retentionMs) { await unlink(path); removed++; }
+    } catch { /* already gone or locked */ }
+  }
+  return removed;
 }
 
-export async function presentImageResult(output, { showImages = true, developerMode = false, imageDirectory, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+export async function presentImageResult(output, { showImages = true, developerMode = false, saveToFolder = false, saveFolder, tempFolder, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
   const images = Array.isArray(output?.result?.images) ? output.result.images : [];
   const stamp = timestamp(now);
   const saved = [];
   const blocks = [];
-  if (showImages) {
-    const directory = resolveImageDirectory(imageDirectory);
+  const folder = mediaFolder({ saveToFolder, saveFolder, tempFolder });
+  if (!folder.permanent) await cleanTempFolder(folder.path, now.getTime());
+  // Without saveToFolder and without display there is nothing to write: nothing is saved.
+  if (showImages || folder.permanent) {
+    const directory = folder.path;
     for (const [index, image] of images.slice(0, MAX_IMAGES).entries()) {
       const loaded = await loadImage(image, fetchImpl).catch(() => undefined);
       if (!loaded) continue;
@@ -36,9 +55,9 @@ export async function presentImageResult(output, { showImages = true, developerM
       try {
         await mkdir(directory, { recursive: true });
         await writeFile(path, loaded.bytes);
-        saved.push({ index, path, markdown: `![OneThingAI 图片 ${index + 1}](${pathToFileURL(path).href})` });
+        saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${pathToFileURL(path).href})` });
       } catch { /* not saved: the URL below is still given */ }
-      blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
+      if (showImages) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
   const devLog = developerMode && output.debug ? formatDevLog(output.debug) : undefined;
@@ -46,14 +65,15 @@ export async function presentImageResult(output, { showImages = true, developerM
 
   const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
-  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile });
+  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0 });
   const summary = {
     model: output.model,
     operation: output.operation,
     imageCount: images.length,
     images: images.map((image, index) => ({
       index: index + 1,
-      savedTo: saved.find(item => item.index === index)?.path,
+      savedTo: saved.find(item => item.index === index && item.permanent)?.path,
+      tempFile: saved.find(item => item.index === index && !item.permanent)?.path,
       url: typeof image.url === 'string' && !image.url.startsWith('data:') ? image.url : undefined,
       size: image.size, revisedPrompt: image.revisedPrompt, name: image.name, zIndex: image.zIndex,
       textRecognition: image.textRecognition,
@@ -66,13 +86,15 @@ export async function presentImageResult(output, { showImages = true, developerM
   return content;
 }
 
-function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile }) {
+function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, permanentFiles = [], tempNote = false }) {
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (markdown.length) {
     lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具返回的图片内容只有你看得到，用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
     if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
+  if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
+  if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），24 小时后自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
   lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
   return lines.join('\n');

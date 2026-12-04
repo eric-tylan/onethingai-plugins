@@ -46,8 +46,20 @@ The key never goes through the chat. If the file has a typo, the plugin reports 
 | `defaultModel` | `OIM25FE` | Used when a request does not name a model. Must be in `enabledModels`. |
 | `enabledModels` | all three | Selectable models: `OIM25FE`, `GIM3P4K`, `doubao-seedream-5-5-261028`. |
 | `availableModels` | | Reference list of supported models; editing it has no effect. |
-| `showImages` | `true` | Generated images are saved to `imageDirectory` and the reply embeds them as `![](file:///…)` Markdown, which the Codex desktop app displays. `false` returns links only. |
-| `imageDirectory` | `""` | Where images are saved; empty means `~/Pictures/OneThingAI`. Prefer a path with only ASCII characters and no spaces: the desktop app may not render others. |
+| `showImages` | `true` | Generated images are written to a file and the reply embeds them as `![](file:///…)` Markdown, which the Codex desktop app displays. `false` returns links only. |
+| `saveToFolder` | `false` | `true` keeps images (videos later) permanently in `saveFolder`. `false` writes them to `tempFolder` only so the desktop app can display them; the plugin deletes its own files there after 24 hours. With `showImages` also `false`, nothing is written. |
+| `saveFolder` | per OS, see below | Permanent folder. |
+| `tempFolder` | per OS, see below | Display-only folder, cleaned automatically. |
+
+Default folders, written into `config.json` as real paths when the file is created or upgraded:
+
+| OS | `saveFolder` | `tempFolder` |
+| --- | --- | --- |
+| macOS | `~/Pictures/OneThingAI` | `~/Library/Caches/OneThingAI/temp` |
+| Windows | `%USERPROFILE%\Pictures\OneThingAI` | `%LOCALAPPDATA%\OneThingAI\Temp` |
+| Linux | `$XDG_PICTURES_DIR/OneThingAI` or `~/Pictures/OneThingAI` | `$XDG_CACHE_HOME/onethingai/temp` or `~/.cache/onethingai/temp` |
+
+Folders must be full paths or start with `~`. Prefer paths with only ASCII characters and no spaces: the desktop app may not render images from others. Config files from older versions gain these fields automatically (the key and other values are kept); a 0.4.1 `imageDirectory` becomes `saveFolder`.
 | `developerMode` | `false` | `true` appends a full log after every image call, successful or not: method, URL, all request and response headers, and both bodies. The log is also saved under `logs/` in the config folder. The key is shown as `[REDACTED]` and base64 image data is omitted. |
 | `preferForAllImages` | `false` | `true` tells the skill to prefer this plugin for image requests that name no tool. |
 | `authorizationMethod` | `bearer` | Only Bearer is supported. |

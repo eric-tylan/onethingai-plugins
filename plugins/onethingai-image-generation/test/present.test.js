@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { SettingsStore } from '../src/settings.js';
 import { createService } from '../src/service.js';
 
@@ -16,7 +17,7 @@ async function setup(t, fileEdits = {}) {
   const settings = new SettingsStore(directory);
   await settings.ensure();
   const raw = JSON.parse(await readFile(settings.path, 'utf8'));
-  await writeFile(settings.path, JSON.stringify({ ...raw, apiKey: KEY, ...fileEdits }));
+  await writeFile(settings.path, JSON.stringify({ ...raw, apiKey: KEY, imageDirectory: join(directory, 'images'), ...fileEdits }));
   return settings;
 }
 function api(body, { status = 200, headers = { 'content-type': 'application/json', 'x-request-id': 'req-123', 'x-ratelimit-remaining-tokens': '999' } } = {}) {
@@ -41,11 +42,19 @@ test('images are shown inline by default, from URLs and base64, without the key 
   assert.equal(images[0].data, PNG.toString('base64'));
   assert.equal(calls[1].url, 'https://cdn.example.com/a.png');
   assert.equal(calls[1].auth, undefined);
-  const summary = JSON.parse(content[0].text);
+  const summary = JSON.parse(content[1].text);
   assert.equal(summary.imageCount, 2);
   assert.equal(summary.images[0].url, 'https://cdn.example.com/a.png');
-  assert.equal(summary.images[1].shownInline, true);
-  assert.equal(content[0].text.includes(JPEG.toString('base64')), false);
+  assert.equal(content[1].text.includes(JPEG.toString('base64')), false);
+  // The user only sees images the reply embeds: files are saved and Markdown is handed to the model.
+  const instructions = content[0].text;
+  const links = [...instructions.matchAll(/!\[OneThingAI 图片 (\d)\]\((file:\/\/[^)]+)\)/g)];
+  assert.equal(links.length, 2);
+  assert.deepEqual(await readFile(fileURLToPath(links[0][2])), PNG);
+  assert.deepEqual(await readFile(fileURLToPath(links[1][2])), JPEG);
+  assert.match(links[1][2], /onethingai-\d{8}-\d{6}-\d{3}-2\.jpg$/);
+  assert.equal(summary.images[0].savedTo, fileURLToPath(links[0][2]));
+  assert.match(instructions, /不要声称/);
   assert.equal(content.some(block => block.type === 'text' && block.text.includes('开发者模式')), false);
 });
 
@@ -55,7 +64,7 @@ test('showImages false gives links only; non-images and plain http are never emb
   const content = await createService({ settings: off, fetchImpl: async (url) => { fetched++; return api({ data: [{ url: 'https://cdn.example.com/a.png' }] }); } }).respond('onethingai_image', { prompt: 'cat' });
   assert.equal(content.some(b => b.type === 'image'), false);
   assert.equal(fetched, 1);
-  assert.match(JSON.parse(content[0].text).display, /showImages/);
+  assert.match(content[0].text, /showImages 已关闭/);
 
   const on = await setup(t);
   const fetchImpl = async (url) => url.startsWith('https://api-model')
@@ -63,7 +72,8 @@ test('showImages false gives links only; non-images and plain http are never emb
     : file(Buffer.from('<html>not an image</html>'), 'text/html');
   const blocks = await createService({ settings: on, fetchImpl }).respond('onethingai_image', { prompt: 'cat' });
   assert.equal(blocks.some(b => b.type === 'image'), false);
-  assert.match(JSON.parse(blocks[0].text).display, /url/);
+  assert.match(blocks[0].text, /!\[OneThingAI 图片 1\]\(https:\/\/cdn\.example\.com\/page\.html\)/);
+  assert.equal(blocks[0].text.includes('http://insecure'), false);
 });
 
 test('developer mode prints every request/response header and body after the result', async t => {
@@ -82,6 +92,9 @@ test('developer mode prints every request/response header and body after the res
   assert.ok(log.text.includes(longPrompt.trim()), 'long request body is printed in full');
   assert.equal(log.text.includes(KEY), false);
   assert.ok(content.findIndex(b => b.type === 'image') < content.length - 1, 'log comes after the images');
+  const fileUrl = content[0].text.match(/日志文件：(file:\/\/\S+)/)[1];
+  assert.equal((await readFile(fileURLToPath(fileUrl), 'utf8')).trim(), log.text.trim());
+  assert.match(content[0].text, /开发者模式已开启/);
 });
 
 test('developer mode prints the exchange for failures too; off means no log', async t => {
@@ -90,7 +103,7 @@ test('developer mode prints the exchange for failures too; off means no log', as
   const service = createService({ settings, fetchImpl: failing });
   await assert.rejects(service.respond('onethingai_image', { prompt: 'cat' }), error => {
     const text = error.content.map(b => b.text).join('\n');
-    assert.match(text, /HTTP 429/); assert.match(text, /retry-after: 30/); assert.match(text, /quota exceeded/);
+    assert.match(text, /HTTP 429/); assert.match(text, /retry-after: 30/); assert.match(text, /quota exceeded/); assert.match(error.content[0].text, /开发者模式已开启/);
     assert.equal(text.includes(KEY), false);
     return true;
   });

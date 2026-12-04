@@ -17082,6 +17082,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     defaultModel: MODEL_IDS.OIM25FE,
     enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
     showImages: true,
+    imageDirectory: "",
     developerMode: false,
     preferForAllImages: false,
     authorizationMethod: "bearer",
@@ -17103,6 +17104,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     for (const key of ["showImages", "developerMode", "preferForAllImages"]) {
       if (typeof config[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
     }
+    if (typeof config.imageDirectory !== "string") throw new Error('imageDirectory \u5FC5\u987B\u5199\u5728\u82F1\u6587\u5F15\u53F7\u4E2D\uFF08\u7559\u7A7A "" \u8868\u793A\u9ED8\u8BA4\u4F4D\u7F6E\uFF09');
+    config.imageDirectory = config.imageDirectory.trim();
     config.baseUrl = requireHttpsUrl(config.baseUrl, "baseUrl");
     if (!config.endpoints || typeof config.endpoints !== "object" || Array.isArray(config.endpoints)) throw new Error("endpoints \u5FC5\u987B\u662F\u4E00\u4E2A\u5BF9\u8C61");
     const endpoints = {};
@@ -17144,6 +17147,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
       { key: "enabledModels", label: "\u53EF\u9009\u6A21\u578B", type: "checkbox-group" },
       { key: "showImages", label: "\u76F4\u63A5\u663E\u793A\u56FE\u7247", type: "boolean", description: "\u9ED8\u8BA4\u5F00\u542F\u3002\u751F\u6210\u7684\u56FE\u7247\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u5728\u684C\u9762\u5E94\u7528\u4E2D\u76F4\u63A5\u663E\u793A\u3002" },
+      { key: "imageDirectory", label: "\u56FE\u7247\u4FDD\u5B58\u4F4D\u7F6E", type: "string", description: "\u7559\u7A7A\u8868\u793A ~/Pictures/OneThingAI\u3002" },
       { key: "developerMode", label: "\u5F00\u53D1\u8005\u6A21\u5F0F", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u5728\u6BCF\u6B21\u8C03\u7528\u540E\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002" },
       { key: "preferForAllImages", label: "\u9ED8\u8BA4\u4F7F\u7528 OneThingAI \u5904\u7406\u56FE\u7247\u8BF7\u6C42", type: "boolean", description: "Skill \u4F18\u5148\u4F7F\u7528\u672C\u63D2\u4EF6\uFF1B\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002" },
       { key: "baseUrl", label: "API \u5730\u5740", type: "string" },
@@ -17599,7 +17603,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     "apiKey\uFF1A\u5728\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\u7C98\u8D34\u4F60\u7684 OneThingAI API Key\uFF08\u53EA\u8981\u5BC6\u94A5\u672C\u8EAB\uFF0C\u4E0D\u8981\u52A0 Bearer\uFF09\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002",
     "defaultModel\uFF1A\u6CA1\u6709\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A\u3002",
     "enabledModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u6A21\u578B\u3002\u53EF\u9009\u503C\u89C1 availableModels\uFF08availableModels \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4FEE\u6539\u5B83\u4E0D\u8D77\u4F5C\u7528\uFF09\u3002",
-    "showImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u5728\u684C\u9762\u5E94\u7528\u4E2D\u663E\u793A\uFF1B\u6539\u6210 false \u5219\u53EA\u7ED9\u56FE\u7247\u94FE\u63A5\u3002",
+    "showImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u751F\u6210\u7684\u56FE\u7247\u4FDD\u5B58\u5230\u672C\u673A\u5E76\u76F4\u63A5\u663E\u793A\u5728\u5BF9\u8BDD\u4E2D\uFF1B\u6539\u6210 false \u5219\u53EA\u7ED9\u56FE\u7247\u94FE\u63A5\u3002",
+    'imageDirectory\uFF1A\u56FE\u7247\u4FDD\u5B58\u7684\u6587\u4EF6\u5939\uFF0C\u7559\u7A7A "" \u8868\u793A ~/Pictures/OneThingAI\u3002\u8DEF\u5F84\u6700\u597D\u53EA\u7528\u82F1\u6587\u3001\u4E0D\u542B\u7A7A\u683C\uFF0C\u5426\u5219\u684C\u9762\u5E94\u7528\u53EF\u80FD\u65E0\u6CD5\u663E\u793A\u3002',
     "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u6BCF\u6B21\u8C03\u7528\u540E\u90FD\u4F1A\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002",
     "preferForAllImages\uFF1A\u6539\u6210 true \u65F6\uFF0C\u6CA1\u6709\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\u9ED8\u8BA4\u4EA4\u7ED9\u672C\u63D2\u4EF6\u3002",
     "baseUrl\u3001endpoints\u3001requestTimeoutSeconds\uFF1AOneThingAI \u63A5\u53E3\u5730\u5740\u4E0E\u8D85\u65F6\uFF0C\u4E00\u822C\u4E0D\u9700\u8981\u4FEE\u6539\u3002"
@@ -17720,6 +17725,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         enabledModels: config.enabledModels,
         availableModels: MODEL_SUMMARIES,
         showImages: config.showImages,
+        imageDirectory: config.imageDirectory,
         developerMode: config.developerMode,
         preferForAllImages: config.preferForAllImages,
         authorizationMethod: config.authorizationMethod,
@@ -17815,89 +17821,143 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var import_node_child_process = __require("node:child_process");
   function openInEditor(path, platform = process.platform) {
     const [command, args] = platform === "darwin" ? ["open", ["-t", path]] : platform === "win32" ? ["notepad.exe", [path]] : ["xdg-open", [path]];
-    return new Promise((resolve) => {
+    return new Promise((resolve2) => {
       let child;
       try {
         child = (0, import_node_child_process.spawn)(command, args, { detached: true, stdio: "ignore", windowsHide: false });
       } catch {
-        resolve(false);
+        resolve2(false);
         return;
       }
-      child.once("error", () => resolve(false));
+      child.once("error", () => resolve2(false));
       child.once("spawn", () => {
         child.unref();
-        resolve(true);
+        resolve2(true);
       });
     });
   }
 
   // src/present.js
+  var import_promises2 = __require("node:fs/promises");
+  var import_node_os2 = __require("node:os");
+  var import_node_path2 = __require("node:path");
+  var import_node_url = __require("node:url");
   var MAX_IMAGES = 8;
   var MAX_IMAGE_BYTES = 20 * 1024 * 1024;
   var IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
   var DATA_URL2 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
-  async function presentImageResult(output, { showImages = true, developerMode = false, fetchImpl = globalThis.fetch } = {}) {
+  function defaultImageDirectory() {
+    return (0, import_node_path2.join)((0, import_node_os2.homedir)(), "Pictures", "OneThingAI");
+  }
+  function resolveImageDirectory(configured) {
+    const value = String(configured ?? "").trim();
+    if (!value) return defaultImageDirectory();
+    if (value === "~" || value.startsWith("~/") || value.startsWith("~\\")) return (0, import_node_path2.join)((0, import_node_os2.homedir)(), value.slice(2));
+    return (0, import_node_path2.resolve)(value);
+  }
+  async function presentImageResult(output, { showImages = true, developerMode = false, imageDirectory, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
     const images = Array.isArray(output?.result?.images) ? output.result.images : [];
-    const content = [];
-    const shown = [];
+    const stamp = timestamp(now);
+    const saved = [];
+    const blocks = [];
     if (showImages) {
+      const directory = resolveImageDirectory(imageDirectory);
       for (const [index, image] of images.slice(0, MAX_IMAGES).entries()) {
-        const block = await toImageBlock(image, fetchImpl).catch(() => void 0);
-        if (block) {
-          content.push(block);
-          shown.push(index);
+        const loaded = await loadImage(image, fetchImpl).catch(() => void 0);
+        if (!loaded) continue;
+        const path = (0, import_node_path2.join)(directory, `onethingai-${stamp}-${index + 1}.${EXTENSIONS[loaded.mimeType]}`);
+        try {
+          await (0, import_promises2.mkdir)(directory, { recursive: true });
+          await (0, import_promises2.writeFile)(path, loaded.bytes);
+          saved.push({ index, path, markdown: `![OneThingAI \u56FE\u7247 ${index + 1}](${(0, import_node_url.pathToFileURL)(path).href})` });
+        } catch {
         }
+        blocks.push({ type: "image", data: loaded.bytes.toString("base64"), mimeType: loaded.mimeType });
       }
     }
+    const devLog = developerMode && output.debug ? formatDevLog(output.debug) : void 0;
+    const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : void 0;
+    const markdown = !showImages ? [] : images.map((image, index) => saved.find((item) => item.index === index)?.markdown ?? (typeof image.url === "string" && /^https:\/\//i.test(image.url) ? `![OneThingAI \u56FE\u7247 ${index + 1}](${image.url})` : void 0)).filter(Boolean);
+    const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile });
     const summary = {
       model: output.model,
       operation: output.operation,
       imageCount: images.length,
       images: images.map((image, index) => ({
         index: index + 1,
+        savedTo: saved.find((item) => item.index === index)?.path,
         url: typeof image.url === "string" && !image.url.startsWith("data:") ? image.url : void 0,
-        shownInline: shown.includes(index),
         size: image.size,
         revisedPrompt: image.revisedPrompt,
         name: image.name,
         zIndex: image.zIndex,
         textRecognition: image.textRecognition
       })),
-      display: showImages ? shown.length ? "\u56FE\u7247\u5DF2\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u8BF7\u76F4\u63A5\u5C55\u793A\u7ED9\u7528\u6237\uFF1B\u5982\u754C\u9762\u672A\u663E\u793A\uFF0C\u518D\u9644\u4E0A url\u3002" : "\u65E0\u6CD5\u5185\u5D4C\u56FE\u7247\uFF0C\u8BF7\u628A url \u4EE5\u56FE\u7247\u94FE\u63A5\u5F62\u5F0F\u5C55\u793A\u7ED9\u7528\u6237\u3002" : "showImages \u5DF2\u5173\u95ED\uFF1A\u53EA\u63D0\u4F9B\u56FE\u7247 url\u3002",
       usage: output.result?.usage,
       provisional: output.result?.provisional || void 0
     };
-    content.unshift({ type: "text", text: JSON.stringify(stripImageData(summary), null, 2) });
-    if (developerMode && output.debug) content.push({ type: "text", text: formatDevLog(output.debug) });
+    const content = [{ type: "text", text: instructions }, { type: "text", text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
+    if (devLog) content.push({ type: "text", text: devLog });
     return content;
   }
-  function presentError(error) {
-    const content = [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }];
-    if (error.details) content.push({ type: "text", text: formatDevLog(error.details) });
-    return content;
+  function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile }) {
+    const lines = ["\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011"];
+    if (!imageCount) lines.push("- \u63A5\u53E3\u6CA1\u6709\u8FD4\u56DE\u56FE\u7247\uFF0C\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002");
+    else if (markdown.length) {
+      lines.push(`- \u7528\u6237\u53EA\u6709\u5728\u4F60\u7684\u56DE\u590D\u91CC\u770B\u5230\u4E0B\u9762\u7684 Markdown \u624D\u80FD\u770B\u5230\u56FE\u7247\uFF08\u5DE5\u5177\u8FD4\u56DE\u7684\u56FE\u7247\u5185\u5BB9\u53EA\u6709\u4F60\u770B\u5F97\u5230\uFF0C\u7528\u6237\u770B\u4E0D\u5230\uFF09\u3002\u628A\u4E0B\u9762\u6BCF\u4E00\u884C\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF0C\u5355\u72EC\u6210\u884C\uFF0C\u4E0D\u8981\u6539\u5199\u8DEF\u5F84\uFF1A`, ...markdown);
+      if (markdown.length < imageCount) lines.push("- \u90E8\u5206\u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\u6216\u663E\u793A\uFF0C\u8BF7\u8BF4\u660E\u5E76\u9644\u4E0A\u7ED3\u679C\u4E2D\u7684 url\u3002");
+    } else lines.push(showImages ? "- \u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\uFF0C\u4E5F\u6CA1\u6709\u53EF\u7528\u94FE\u63A5\uFF0C\u8BF7\u5982\u5B9E\u8BF4\u660E\u3002" : "- showImages \u5DF2\u5173\u95ED\uFF1A\u53EA\u628A\u7ED3\u679C\u4E2D\u7684 url \u544A\u8BC9\u7528\u6237\u3002");
+    if (devLog) lines.push("- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u56DE\u590D\u672B\u5C3E\uFF0C\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u201COneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94\u201D\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (devLogFile ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(devLogFile).href}` : ""));
+    lines.push("- \u4E0D\u8981\u58F0\u79F0\u56FE\u7247\u201C\u5DF2\u663E\u793A\u5728\u4E0A\u65B9\u201D\uFF0C\u9664\u975E\u4F60\u5DF2\u5728\u56DE\u590D\u4E2D\u653E\u5165\u4E0A\u9762\u7684 Markdown\u3002");
+    return lines.join("\n");
   }
-  async function toImageBlock(image, fetchImpl) {
-    const inline = typeof image.b64Json === "string" ? image.b64Json : typeof image.b64_json === "string" ? image.b64_json : void 0;
-    if (inline) {
-      const match = inline.match(DATA_URL2);
-      const data = (match ? match[2] : inline).replace(/\s+/g, "");
-      const mimeType2 = match?.[1] ?? sniffMime(Buffer.from(data.slice(0, 32), "base64")) ?? mimeFromFormat(image.outputFormat);
-      if (!mimeType2 || Buffer.byteLength(data, "base64") > MAX_IMAGE_BYTES) return void 0;
-      return { type: "image", data, mimeType: mimeType2 };
+  async function saveLog(text, directory, stamp) {
+    if (!directory) return void 0;
+    try {
+      await (0, import_promises2.mkdir)(directory, { recursive: true, mode: 448 });
+      const path = (0, import_node_path2.join)(directory, `devlog-${stamp}.txt`);
+      await (0, import_promises2.writeFile)(path, text + "\n", { mode: 384 });
+      return path;
+    } catch {
+      return void 0;
     }
-    if (typeof image.url !== "string") return void 0;
-    const dataUrl = image.url.match(DATA_URL2);
-    if (dataUrl) return { type: "image", data: dataUrl[2].replace(/\s+/g, ""), mimeType: dataUrl[1].toLowerCase() };
-    if (!/^https:\/\//i.test(image.url) || typeof fetchImpl !== "function") return void 0;
+  }
+  function timestamp(date) {
+    const pad = (n, width = 2) => String(n).padStart(width, "0");
+    return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
+  }
+  async function presentError(error, { logDirectory, now = /* @__PURE__ */ new Date() } = {}) {
+    const content = [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }];
+    if (error.details) {
+      const log = formatDevLog(error.details);
+      const file = await saveLog(log, logDirectory, timestamp(now));
+      content.unshift({ type: "text", text: "\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011\n- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5411\u7528\u6237\u8BF4\u660E\u5931\u8D25\u539F\u56E0\u540E\uFF0C\u5728\u56DE\u590D\u672B\u5C3E\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u8BF7\u6C42\u4E0E\u54CD\u5E94\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (file ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(file).href}` : "") });
+      content.push({ type: "text", text: log });
+    }
+    return content;
+  }
+  var EXTENSIONS = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
+  async function loadImage(image, fetchImpl) {
+    const inline = typeof image.b64Json === "string" ? image.b64Json : typeof image.b64_json === "string" ? image.b64_json : void 0;
+    const dataUrl = typeof image.url === "string" ? image.url.match(DATA_URL2) : null;
+    if (inline || dataUrl) {
+      const match = inline ? inline.match(DATA_URL2) : dataUrl;
+      const bytes2 = Buffer.from((match ? match[2] : inline).replace(/\s+/g, ""), "base64");
+      return checked(bytes2, match?.[1]?.toLowerCase() ?? mimeFromFormat(image.outputFormat));
+    }
+    if (typeof image.url !== "string" || !/^https:\/\//i.test(image.url) || typeof fetchImpl !== "function") return void 0;
     const response = await fetchImpl(image.url, { redirect: "follow", signal: AbortSignal.timeout(6e4) });
     if (!response.ok || response.url && !/^https:\/\//i.test(response.url)) return void 0;
     if (Number(response.headers?.get?.("content-length")) > MAX_IMAGE_BYTES) return void 0;
     const bytes = Buffer.from(await response.arrayBuffer());
-    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return void 0;
     const declared = String(response.headers?.get?.("content-type") ?? "").split(";")[0].trim().toLowerCase();
-    const mimeType = sniffMime(bytes) ?? (declared.startsWith("image/") ? declared : void 0);
+    return checked(bytes, declared);
+  }
+  function checked(bytes, declared) {
+    if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return void 0;
+    const mimeType = sniffMime(bytes);
     if (!mimeType) return void 0;
-    return { type: "image", data: bytes.toString("base64"), mimeType };
+    return { bytes, mimeType: mimeType ?? declared };
   }
   function sniffMime(bytes) {
     if (bytes.length >= 8 && bytes[0] === 137 && bytes[1] === 80 && bytes[2] === 78 && bytes[3] === 71) return "image/png";
@@ -17954,6 +18014,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/service.js
+  var import_node_path3 = __require("node:path");
   var settingsProperties = {
     defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
     enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
@@ -18050,11 +18111,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         try {
           if (name !== "onethingai_image") return [{ type: "text", text: JSON.stringify(await this.call(name, args)) }];
           const { config, output } = await runImage(args);
-          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, fetchImpl });
+          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, imageDirectory: config.imageDirectory, logDirectory: (0, import_node_path3.join)(settings.directory, "logs"), fetchImpl });
         } catch (error) {
           const failure = new Error(error.message);
           Object.assign(failure, { code: error.code, status: error.status, details: error.details });
-          failure.content = presentError(error);
+          failure.content = await presentError(error, { logDirectory: (0, import_node_path3.join)(settings.directory, "logs") });
           throw failure;
         }
       },
@@ -18105,7 +18166,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.4.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.4.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

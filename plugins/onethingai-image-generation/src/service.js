@@ -5,6 +5,7 @@ import { SettingsStore, resolveApiKey } from './settings.js';
 import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 import { presentImageResult, presentError } from './present.js';
+import { join } from 'node:path';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
@@ -96,10 +97,10 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       try {
         if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
         const { config, output } = await runImage(args);
-        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, fetchImpl });
+        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, imageDirectory: config.imageDirectory, logDirectory: join(settings.directory, 'logs'), fetchImpl });
       } catch (error) {
         const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });
-        failure.content = presentError(error);
+        failure.content = await presentError(error, { logDirectory: join(settings.directory, 'logs') });
         throw failure;
       }
     },

@@ -21,6 +21,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   defaultModel: MODEL_IDS.OIM25FE,
   enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
   showImages: true,
+  imageDirectory: '',
   developerMode: false,
   preferForAllImages: false,
   authorizationMethod: 'bearer',
@@ -44,6 +45,8 @@ export function validateConfig(input = {}) {
   for (const key of ['showImages', 'developerMode', 'preferForAllImages']) {
     if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }
+  if (typeof config.imageDirectory !== 'string') throw new Error('imageDirectory 必须写在英文引号中（留空 "" 表示默认位置）');
+  config.imageDirectory = config.imageDirectory.trim();
   config.baseUrl = requireHttpsUrl(config.baseUrl, 'baseUrl');
   if (!config.endpoints || typeof config.endpoints !== 'object' || Array.isArray(config.endpoints)) throw new Error('endpoints 必须是一个对象');
   const endpoints = {};
@@ -86,6 +89,7 @@ export const CONFIG_SCHEMA = Object.freeze({
     { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },
     { key: 'enabledModels', label: '可选模型', type: 'checkbox-group' },
     { key: 'showImages', label: '直接显示图片', type: 'boolean', description: '默认开启。生成的图片作为图片内容返回，在桌面应用中直接显示。' },
+    { key: 'imageDirectory', label: '图片保存位置', type: 'string', description: '留空表示 ~/Pictures/OneThingAI。' },
     { key: 'developerMode', label: '开发者模式', type: 'boolean', description: '默认关闭。开启后在每次调用后打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。' },
     { key: 'preferForAllImages', label: '默认使用 OneThingAI 处理图片请求', type: 'boolean', description: 'Skill 优先使用本插件；尊重用户明确指定的其他工具。' },
     { key: 'baseUrl', label: 'API 地址', type: 'string' },

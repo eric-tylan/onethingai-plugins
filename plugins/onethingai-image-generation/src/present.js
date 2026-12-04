@@ -1,71 +1,134 @@
-// Turns service results into MCP content: a short text summary, inline images
-// Codex can display, and (in developer mode) a readable request/response log.
+// Turns service results into MCP content. Hosts such as Codex hand image blocks
+// to the model, not the chat, so images are also saved to files and the model is
+// told to put a ready-made Markdown image (file:// URL) into its reply.
+import { mkdir, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 
-export async function presentImageResult(output, { showImages = true, developerMode = false, fetchImpl = globalThis.fetch } = {}) {
+export function defaultImageDirectory() {
+  return join(homedir(), 'Pictures', 'OneThingAI');
+}
+
+export function resolveImageDirectory(configured) {
+  const value = String(configured ?? '').trim();
+  if (!value) return defaultImageDirectory();
+  if (value === '~' || value.startsWith('~/') || value.startsWith('~\\')) return join(homedir(), value.slice(2));
+  return resolve(value);
+}
+
+export async function presentImageResult(output, { showImages = true, developerMode = false, imageDirectory, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
   const images = Array.isArray(output?.result?.images) ? output.result.images : [];
-  const content = [];
-  const shown = [];
+  const stamp = timestamp(now);
+  const saved = [];
+  const blocks = [];
   if (showImages) {
+    const directory = resolveImageDirectory(imageDirectory);
     for (const [index, image] of images.slice(0, MAX_IMAGES).entries()) {
-      const block = await toImageBlock(image, fetchImpl).catch(() => undefined);
-      if (block) { content.push(block); shown.push(index); }
+      const loaded = await loadImage(image, fetchImpl).catch(() => undefined);
+      if (!loaded) continue;
+      const path = join(directory, `onethingai-${stamp}-${index + 1}.${EXTENSIONS[loaded.mimeType]}`);
+      try {
+        await mkdir(directory, { recursive: true });
+        await writeFile(path, loaded.bytes);
+        saved.push({ index, path, markdown: `![OneThingAI 图片 ${index + 1}](${pathToFileURL(path).href})` });
+      } catch { /* not saved: the URL below is still given */ }
+      blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
+  const devLog = developerMode && output.debug ? formatDevLog(output.debug) : undefined;
+  const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : undefined;
+
+  const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
+    ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
+  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile });
   const summary = {
     model: output.model,
     operation: output.operation,
     imageCount: images.length,
     images: images.map((image, index) => ({
       index: index + 1,
+      savedTo: saved.find(item => item.index === index)?.path,
       url: typeof image.url === 'string' && !image.url.startsWith('data:') ? image.url : undefined,
-      shownInline: shown.includes(index),
       size: image.size, revisedPrompt: image.revisedPrompt, name: image.name, zIndex: image.zIndex,
       textRecognition: image.textRecognition,
     })),
-    display: showImages
-      ? (shown.length ? '图片已作为图片内容返回，请直接展示给用户；如界面未显示，再附上 url。' : '无法内嵌图片，请把 url 以图片链接形式展示给用户。')
-      : 'showImages 已关闭：只提供图片 url。',
     usage: output.result?.usage,
     provisional: output.result?.provisional || undefined,
   };
-  content.unshift({ type: 'text', text: JSON.stringify(stripImageData(summary), null, 2) });
-  if (developerMode && output.debug) content.push({ type: 'text', text: formatDevLog(output.debug) });
+  const content = [{ type: 'text', text: instructions }, { type: 'text', text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
+  if (devLog) content.push({ type: 'text', text: devLog });
   return content;
 }
 
-export function presentError(error) {
+function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile }) {
+  const lines = ['【回复要求｜请严格照做】'];
+  if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
+  else if (markdown.length) {
+    lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具返回的图片内容只有你看得到，用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
+    if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
+  } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
+  if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
+  lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
+  return lines.join('\n');
+}
+
+async function saveLog(text, directory, stamp) {
+  if (!directory) return undefined;
+  try {
+    await mkdir(directory, { recursive: true, mode: 0o700 });
+    const path = join(directory, `devlog-${stamp}.txt`);
+    await writeFile(path, text + '\n', { mode: 0o600 });
+    return path;
+  } catch { return undefined; }
+}
+
+function timestamp(date) {
+  const pad = (n, width = 2) => String(n).padStart(width, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
+}
+
+export async function presentError(error, { logDirectory, now = new Date() } = {}) {
   const content = [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }];
-  if (error.details) content.push({ type: 'text', text: formatDevLog(error.details) });
+  if (error.details) {
+    const log = formatDevLog(error.details);
+    const file = await saveLog(log, logDirectory, timestamp(now));
+    content.unshift({ type: 'text', text: '【回复要求｜请严格照做】\n- 开发者模式已开启：向用户说明失败原因后，在回复末尾用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (file ? `并附上日志文件：${pathToFileURL(file).href}` : '') });
+    content.push({ type: 'text', text: log });
+  }
   return content;
 }
 
-async function toImageBlock(image, fetchImpl) {
+const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
+
+async function loadImage(image, fetchImpl) {
   const inline = typeof image.b64Json === 'string' ? image.b64Json : typeof image.b64_json === 'string' ? image.b64_json : undefined;
-  if (inline) {
-    const match = inline.match(DATA_URL);
-    const data = (match ? match[2] : inline).replace(/\s+/g, '');
-    const mimeType = match?.[1] ?? sniffMime(Buffer.from(data.slice(0, 32), 'base64')) ?? mimeFromFormat(image.outputFormat);
-    if (!mimeType || Buffer.byteLength(data, 'base64') > MAX_IMAGE_BYTES) return undefined;
-    return { type: 'image', data, mimeType };
+  const dataUrl = typeof image.url === 'string' ? image.url.match(DATA_URL) : null;
+  if (inline || dataUrl) {
+    const match = inline ? inline.match(DATA_URL) : dataUrl;
+    const bytes = Buffer.from((match ? match[2] : inline).replace(/\s+/g, ''), 'base64');
+    return checked(bytes, match?.[1]?.toLowerCase() ?? mimeFromFormat(image.outputFormat));
   }
-  if (typeof image.url !== 'string') return undefined;
-  const dataUrl = image.url.match(DATA_URL);
-  if (dataUrl) return { type: 'image', data: dataUrl[2].replace(/\s+/g, ''), mimeType: dataUrl[1].toLowerCase() };
-  if (!/^https:\/\//i.test(image.url) || typeof fetchImpl !== 'function') return undefined;
+  if (typeof image.url !== 'string' || !/^https:\/\//i.test(image.url) || typeof fetchImpl !== 'function') return undefined;
   const response = await fetchImpl(image.url, { redirect: 'follow', signal: AbortSignal.timeout(60000) });
   if (!response.ok || (response.url && !/^https:\/\//i.test(response.url))) return undefined;
   if (Number(response.headers?.get?.('content-length')) > MAX_IMAGE_BYTES) return undefined;
   const bytes = Buffer.from(await response.arrayBuffer());
-  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return undefined;
   const declared = String(response.headers?.get?.('content-type') ?? '').split(';')[0].trim().toLowerCase();
-  const mimeType = sniffMime(bytes) ?? (declared.startsWith('image/') ? declared : undefined);
+  return checked(bytes, declared);
+}
+
+// Only real PNG/JPEG/WebP/GIF bytes are saved or shown, whatever the server claims.
+function checked(bytes, declared) {
+  if (!bytes.length || bytes.length > MAX_IMAGE_BYTES) return undefined;
+  const mimeType = sniffMime(bytes);
   if (!mimeType) return undefined;
-  return { type: 'image', data: bytes.toString('base64'), mimeType };
+  return { bytes, mimeType: mimeType ?? declared };
 }
 
 function sniffMime(bytes) {

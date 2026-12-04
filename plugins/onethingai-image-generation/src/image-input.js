@@ -33,13 +33,6 @@ export async function loadImageInput(value, { fetchImpl = globalThis.fetch, home
   return checked(await readFile(path), basename(path), path);
 }
 
-/** Seedream takes URLs or data URLs: keep https URLs, turn everything else into a data URL. */
-export async function toSeedreamImage(value, options) {
-  if (typeof value === 'string' && (/^https:\/\//i.test(value.trim()) || DATA_URL.test(value.trim()))) return value.trim();
-  const image = await loadImageInput(value, options);
-  return `data:${image.contentType};base64,${image.data.toString('base64')}`;
-}
-
 function toLocalPath(text, home) {
   if (/^file:\/\//i.test(text)) return fileURLToPath(text);
   if (text === '~') return home;

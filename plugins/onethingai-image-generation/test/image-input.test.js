@@ -76,14 +76,44 @@ test('GIM3P4K compose uploads several local files in order', async t => {
   assert.deepEqual(files.map(f => f.type), ['image/png', 'image/jpeg']);
 });
 
-test('Seedream keeps https links and turns local files into data URLs', async t => {
+test('Seedream accepts only https image links; local files and data URLs are refused before sending', async t => {
   const sent = [];
   const { directory, service: s } = await service(t, async (url, init) => { sent.push(JSON.parse(init.body)); return ok({ data: [] }); }, { showImages: false });
   const local = join(directory, 'ref.png');
   await writeFile(local, PNG);
-  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image: ['https://cdn.example.com/r.png', local] });
-  assert.equal(sent[0].image[0], 'https://cdn.example.com/r.png');
-  assert.equal(sent[0].image[1], `data:image/png;base64,${PNG.toString('base64')}`);
+  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image: ['https://cdn.example.com/r1.png', 'https://cdn.example.com/r2.png'] });
+  assert.deepEqual(sent[0].image, ['https://cdn.example.com/r1.png', 'https://cdn.example.com/r2.png']);
+  for (const image of [local, [ 'https://cdn.example.com/r.png', local ], `data:image/png;base64,${PNG.toString('base64')}`]) {
+    await assert.rejects(s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image }), /只接受可公开访问的 https/);
+  }
+  assert.equal(sent.length, 1);
+});
+
+test('OIM25FE edit uploads several images in order as image[] parts (image array or images)', async t => {
+  const sent = [];
+  const { directory, service: s } = await service(t, async (url, init) => { sent.push({ url, form: init.body }); return ok({ data: [] }); }, { showImages: false, developerMode: true });
+  const a = join(directory, 'a.png'); const b = join(directory, 'b.jpg');
+  await writeFile(a, PNG); await writeFile(b, JPEG);
+  const content = await s.respond('onethingai_image', { operation: 'edit', prompt: 'combine', image: [a, b] });
+  await s.respond('onethingai_image', { operation: 'edit', prompt: 'combine', images: [a, b] });
+  for (const { url, form } of sent) {
+    assert.equal(url, 'https://api-model.onethingai.com/v2/openai/images/edits');
+    assert.equal(form.get('model'), 'OIM25FE');
+    assert.deepEqual(form.getAll('image[]').map(f => f.type), ['image/png', 'image/jpeg']);
+    assert.equal(form.get('image'), null);
+  }
+  const log = content.at(-1).text;
+  assert.match(log, /"image\[\]": \[/);
+  assert.equal((log.match(/\[image bytes omitted\]/g) || []).length, 2);
+});
+
+test('GIM3P4K edit also accepts several images', async t => {
+  const sent = [];
+  const { directory, service: s } = await service(t, async (url, init) => { sent.push(init.body); return ok({ data: [] }); }, { showImages: false });
+  const a = join(directory, 'a.png');
+  await writeFile(a, PNG);
+  await s.respond('onethingai_image', { model: 'GIM3P4K', operation: 'edit', prompt: 'x', image: [a, a, a] });
+  assert.equal(sent[0].getAll('image[]').length, 3);
 });
 
 test('bad inputs fail clearly before any request is sent', async t => {

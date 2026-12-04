@@ -6,7 +6,7 @@ import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 import { presentImageResult, presentError } from './present.js';
 import { join } from 'node:path';
-import { loadImageInput, toSeedreamImage } from './image-input.js';
+import { loadImageInput } from './image-input.js';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
@@ -25,8 +25,8 @@ export const TOOL_DEFINITIONS = [
       model: settingsProperties.defaultModel,
       operation: { type: 'string', enum: ['generate', 'edit', 'compose', 'references', 'transparent', 'layers', 'ocr'], default: 'generate' },
       prompt: { type: 'string', minLength: 1 },
-      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '要编辑或参考的图片。优先使用本机图片文件的完整路径（用户附加的图片、之前生成的图片 savedTo/tempFile），也可用 file://、https:// 链接或 data:image/...;base64。插件会读取图片并作为文件上传。Seedream 可传数组。' },
-      images: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'GIM3P4K 多图融合的图片，按顺序排列；每项格式同 image。' },
+      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '要编辑或参考的图片，可传一张或多张（数组）。OIM25FE、GIM3P4K：优先用本机图片文件的完整路径（用户附加的图片、之前结果的 savedTo/tempFile），也可用 file://、https:// 链接或 data:image/...;base64，插件会读取图片并作为文件上传。Seedream：只接受可公开访问的 https:// 图片链接。' },
+      images: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'OIM25FE、GIM3P4K 的多张图片，按顺序排列（也可直接给 image 传数组）；每项格式同 image。Seedream 不使用此字段。' },
       size: { type: 'string' }, quality: { type: 'string' }, aspect_ratio: { type: 'string' }, seed: { type: 'integer' },
       output_format: { type: 'string' }, background: { type: 'string' }, response_format: { type: 'string' }, watermark: { type: 'boolean' },
       layer_decomposition_options: { type: 'object' },
@@ -77,20 +77,17 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
 
   // Edit endpoints need an uploaded file, so paths and links become image bytes here.
   async function prepareImages(input, modelId) {
-    const options = { fetchImpl };
-    const prepared = { ...input };
+    // Seedream takes https image links only; its adapter checks them.
     if (modelId === MODEL_IDS.SEEDREAM_55) {
-      if (Array.isArray(input.image)) prepared.image = await Promise.all(input.image.map(value => toSeedreamImage(value, options)));
-      else if (input.image !== undefined) prepared.image = await toSeedreamImage(input.image, options);
-      return prepared;
+      if (input.images !== undefined) throw new Error('Seedream 请用 image 传图片链接（可传数组），不使用 images。');
+      return input;
     }
-    if (Array.isArray(input.image)) {
-      if (input.images === undefined) prepared.images = input.image;
-      delete prepared.image;
-    }
-    if (typeof prepared.image === 'string') prepared.image = await loadImageInput(prepared.image, options);
-    if (Array.isArray(prepared.images)) prepared.images = await Promise.all(prepared.images.map(value => loadImageInput(value, options)));
-    return prepared;
+    // OIM and GIM models upload image bytes; image and images together form the ordered list.
+    const sources = [input.image, input.images].flatMap(value => value === undefined ? [] : Array.isArray(value) ? value : [value]);
+    const { image, images, ...rest } = input;
+    if (!sources.length) return rest;
+    const loaded = await Promise.all(sources.map(value => loadImageInput(value, { fetchImpl })));
+    return loaded.length === 1 ? { ...rest, image: loaded[0] } : { ...rest, images: loaded };
   }
 
   async function runImage(args) {
@@ -110,6 +107,8 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       // Upstream output is untrusted and could echo credentials.
       return { config, output: redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]) };
     } catch (error) {
+      // Input problems found before sending carry no code; their message is already plain and safe.
+      if (!error.code) throw new Error(redactSecretValues(error.message, [key]));
       const safe = new Error('OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
       safe.code = error.code;
       safe.status = error.status;

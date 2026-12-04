@@ -42,8 +42,8 @@ function parseJsonResponse(payload) {
 class Oim25feAdapter {
   id = MODEL_IDS.OIM25FE;
   displayName = 'OIM25FE';
-  description = '支持文本生成图像及图像编辑，可配置图像尺寸和生成质量。';
-  operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑' });
+  description = '支持文本生成图像及图像编辑（可传多张图片），可配置图像尺寸和生成质量。';
+  operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑（支持多张图片）' });
 
   buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
     if (operation === 'generate') {
@@ -52,13 +52,15 @@ class Oim25feAdapter {
       return { url: urls.imageGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
     }
     if (operation === 'edit') {
-      const image = input.image;
-      if (image === undefined) throw new Error('图像编辑需要 image');
+      const images = editImages(input);
       const prompt = requireString(input.prompt, 'prompt');
       const form = new FormData();
-      appendField(form, 'model', this.id); appendImage(form, 'image', image); appendField(form, 'prompt', prompt);
+      appendField(form, 'model', this.id);
+      const field = images.length === 1 ? 'image' : 'image[]';
+      images.forEach((image) => appendImage(form, field, image));
+      appendField(form, 'prompt', prompt);
       for (const key of ['size', 'quality']) appendField(form, key, input[key]);
-      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...(input.size ? { size: input.size } : {}), ...(input.quality ? { quality: input.quality } : {}) }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...(input.size ? { size: input.size } : {}), ...(input.quality ? { quality: input.quality } : {}) }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
     }
     throw new Error(`OIM25FE 不支持操作: ${operation}`);
   }
@@ -67,7 +69,7 @@ class Oim25feAdapter {
 class Gim3p4kAdapter {
   id = MODEL_IDS.GIM3P4K;
   displayName = 'GIM3P4K';
-  description = '支持文本生成图像、单图编辑及多图融合，可配置宽高比与随机种子。';
+  description = '支持文本生成图像、图像编辑（可传多张图片）及多图融合，可配置宽高比与随机种子。';
   operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑', compose: '多图编辑与融合' });
 
   buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
@@ -77,9 +79,7 @@ class Gim3p4kAdapter {
       return { url: urls.imageGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
     }
     if (operation === 'edit' || operation === 'compose') {
-      const images = input.images ?? (input.image !== undefined ? [input.image] : []);
-      if (!images.length) throw new Error('图像编辑需要至少一个 image');
-      if (operation === 'edit' && images.length !== 1) throw new Error('单图编辑只接受一个 image');
+      const images = editImages(input);
       const prompt = requireString(input.prompt, 'prompt');
       const form = new FormData();
       appendField(form, 'model', this.id);
@@ -87,10 +87,17 @@ class Gim3p4kAdapter {
       images.forEach((image) => appendImage(form, field, image));
       appendField(form, 'prompt', prompt);
       for (const key of ['aspect_ratio', 'seed']) appendField(form, key, input[key]);
-      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}), ...(input.seed !== undefined ? { seed: input.seed } : {}) }, parse: (payload) => provisionalGimParse(payload) };
+      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}), ...(input.seed !== undefined ? { seed: input.seed } : {}) }, parse: (payload) => provisionalGimParse(payload) };
     }
     throw new Error(`GIM3P4K 不支持操作: ${operation}`);
   }
+}
+
+// image and images may each be one value or a list; together they are the ordered upload list.
+function editImages(input) {
+  const list = [input.image, input.images].flatMap((value) => value === undefined ? [] : Array.isArray(value) ? value : [value]);
+  if (!list.length) throw new Error('图像编辑需要至少一张图片（image 或 images）');
+  return list;
 }
 
 function provisionalGimParse(payload) {
@@ -99,6 +106,9 @@ function provisionalGimParse(payload) {
   if (!Array.isArray(data)) throw new Error('GIM3P4K 响应中的图像结果不是数组');
   return normalizeImageData(data, { raw: parsed, provisional: true });
 }
+
+const SEEDREAM_URL_ONLY = 'Seedream 只接受可公开访问的 https:// 图片链接，不能使用本机文件或 base64 数据。要用本机图片，请改用 OIM25FE 或 GIM3P4K（它们会直接上传图片）。';
+const isHttpsUrl = (value) => typeof value === 'string' && /^https:\/\/\S+$/i.test(value.trim());
 
 class SeedreamAdapter {
   id = MODEL_IDS.SEEDREAM_55;
@@ -111,10 +121,10 @@ class SeedreamAdapter {
     if (input.image !== undefined) {
       if (Array.isArray(input.image)) {
         if (!input.image.length) throw new Error('image 数组不能为空');
-        if (!input.image.every((value) => typeof value === 'string')) throw new Error('Seedream 参考图必须是可访问的 URL');
+        if (!input.image.every(isHttpsUrl)) throw new Error(SEEDREAM_URL_ONLY);
         body.image = [...input.image];
       } else {
-        if (typeof input.image !== 'string') throw new Error('Seedream 参考图必须是可访问的 URL');
+        if (!isHttpsUrl(input.image)) throw new Error(SEEDREAM_URL_ONLY);
         body.image = input.image;
       }
     }

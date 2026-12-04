@@ -4,7 +4,7 @@ import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprot
 import Ajv from 'ajv';
 import { createService, TOOL_DEFINITIONS } from './service.js';
 
-const server = new Server({ name: 'onethingai', version: '0.6.0' }, { capabilities: { tools: {} }, instructions: 'Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments.' });
+const server = new Server({ name: 'onethingai', version: '0.6.1' }, { capabilities: { tools: {} }, instructions: 'Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments.' });
 const service = createService();
 const ajv = new Ajv({ strict: false, allErrors: false });
 const validators = new Map(TOOL_DEFINITIONS.map(tool => [tool.name, ajv.compile(tool.inputSchema)]));

@@ -17424,8 +17424,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var Oim25feAdapter = class {
     id = MODEL_IDS.OIM25FE;
     displayName = "OIM25FE";
-    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u53CA\u56FE\u50CF\u7F16\u8F91\uFF0C\u53EF\u914D\u7F6E\u56FE\u50CF\u5C3A\u5BF8\u548C\u751F\u6210\u8D28\u91CF\u3002";
-    operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91" });
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u53CA\u56FE\u50CF\u7F16\u8F91\uFF08\u53EF\u4F20\u591A\u5F20\u56FE\u7247\uFF09\uFF0C\u53EF\u914D\u7F6E\u56FE\u50CF\u5C3A\u5BF8\u548C\u751F\u6210\u8D28\u91CF\u3002";
+    operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91\uFF08\u652F\u6301\u591A\u5F20\u56FE\u7247\uFF09" });
     buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
       if (operation === "generate") {
         const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
@@ -17433,15 +17433,15 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         return { url: urls.imageGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
       }
       if (operation === "edit") {
-        const image = input.image;
-        if (image === void 0) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981 image");
+        const images = editImages(input);
         const prompt = requireString(input.prompt, "prompt");
         const form = new FormData();
         appendField(form, "model", this.id);
-        appendImage(form, "image", image);
+        const field = images.length === 1 ? "image" : "image[]";
+        images.forEach((image) => appendImage(form, field, image));
         appendField(form, "prompt", prompt);
         for (const key of ["size", "quality"]) appendField(form, key, input[key]);
-        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...input.size ? { size: input.size } : {}, ...input.quality ? { quality: input.quality } : {} }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...input.size ? { size: input.size } : {}, ...input.quality ? { quality: input.quality } : {} }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
       }
       throw new Error(`OIM25FE \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
     }
@@ -17449,7 +17449,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var Gim3p4kAdapter = class {
     id = MODEL_IDS.GIM3P4K;
     displayName = "GIM3P4K";
-    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u5355\u56FE\u7F16\u8F91\u53CA\u591A\u56FE\u878D\u5408\uFF0C\u53EF\u914D\u7F6E\u5BBD\u9AD8\u6BD4\u4E0E\u968F\u673A\u79CD\u5B50\u3002";
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\uFF08\u53EF\u4F20\u591A\u5F20\u56FE\u7247\uFF09\u53CA\u591A\u56FE\u878D\u5408\uFF0C\u53EF\u914D\u7F6E\u5BBD\u9AD8\u6BD4\u4E0E\u968F\u673A\u79CD\u5B50\u3002";
     operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91", compose: "\u591A\u56FE\u7F16\u8F91\u4E0E\u878D\u5408" });
     buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
       if (operation === "generate") {
@@ -17458,9 +17458,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         return { url: urls.imageGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
       }
       if (operation === "edit" || operation === "compose") {
-        const images = input.images ?? (input.image !== void 0 ? [input.image] : []);
-        if (!images.length) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981\u81F3\u5C11\u4E00\u4E2A image");
-        if (operation === "edit" && images.length !== 1) throw new Error("\u5355\u56FE\u7F16\u8F91\u53EA\u63A5\u53D7\u4E00\u4E2A image");
+        const images = editImages(input);
         const prompt = requireString(input.prompt, "prompt");
         const form = new FormData();
         appendField(form, "model", this.id);
@@ -17468,17 +17466,24 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         images.forEach((image) => appendImage(form, field, image));
         appendField(form, "prompt", prompt);
         for (const key of ["aspect_ratio", "seed"]) appendField(form, key, input[key]);
-        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}, ...input.seed !== void 0 ? { seed: input.seed } : {} }, parse: (payload) => provisionalGimParse(payload) };
+        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}, ...input.seed !== void 0 ? { seed: input.seed } : {} }, parse: (payload) => provisionalGimParse(payload) };
       }
       throw new Error(`GIM3P4K \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
     }
   };
+  function editImages(input) {
+    const list = [input.image, input.images].flatMap((value) => value === void 0 ? [] : Array.isArray(value) ? value : [value]);
+    if (!list.length) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981\u81F3\u5C11\u4E00\u5F20\u56FE\u7247\uFF08image \u6216 images\uFF09");
+    return list;
+  }
   function provisionalGimParse(payload) {
     const parsed = parseJsonResponse(payload);
     const data = parsed.data ?? parsed.images ?? parsed.output ?? [];
     if (!Array.isArray(data)) throw new Error("GIM3P4K \u54CD\u5E94\u4E2D\u7684\u56FE\u50CF\u7ED3\u679C\u4E0D\u662F\u6570\u7EC4");
     return normalizeImageData(data, { raw: parsed, provisional: true });
   }
+  var SEEDREAM_URL_ONLY = "Seedream \u53EA\u63A5\u53D7\u53EF\u516C\u5F00\u8BBF\u95EE\u7684 https:// \u56FE\u7247\u94FE\u63A5\uFF0C\u4E0D\u80FD\u4F7F\u7528\u672C\u673A\u6587\u4EF6\u6216 base64 \u6570\u636E\u3002\u8981\u7528\u672C\u673A\u56FE\u7247\uFF0C\u8BF7\u6539\u7528 OIM25FE \u6216 GIM3P4K\uFF08\u5B83\u4EEC\u4F1A\u76F4\u63A5\u4E0A\u4F20\u56FE\u7247\uFF09\u3002";
+  var isHttpsUrl = (value) => typeof value === "string" && /^https:\/\/\S+$/i.test(value.trim());
   var SeedreamAdapter = class {
     id = MODEL_IDS.SEEDREAM_55;
     displayName = "Seedream 5.5\uFF08\u8C46\u5305\uFF09";
@@ -17489,10 +17494,10 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       if (input.image !== void 0) {
         if (Array.isArray(input.image)) {
           if (!input.image.length) throw new Error("image \u6570\u7EC4\u4E0D\u80FD\u4E3A\u7A7A");
-          if (!input.image.every((value) => typeof value === "string")) throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
+          if (!input.image.every(isHttpsUrl)) throw new Error(SEEDREAM_URL_ONLY);
           body.image = [...input.image];
         } else {
-          if (typeof input.image !== "string") throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
+          if (!isHttpsUrl(input.image)) throw new Error(SEEDREAM_URL_ONLY);
           body.image = input.image;
         }
       }
@@ -17570,15 +17575,15 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     const required = ["prompt"];
     if (modelId === "OIM25FE") {
       if (operation === "edit") {
-        properties.image = { description: "\u6E90\u56FE\u50CF\u6587\u4EF6\u6216\u4E8C\u8FDB\u5236\u8F93\u5165" };
-        required.push("image");
+        properties.image = { description: "\u4E00\u5F20\u6216\u591A\u5F20\u6E90\u56FE\u50CF\uFF08\u6587\u4EF6\u6216\u4E8C\u8FDB\u5236\u8F93\u5165\uFF09" };
+        properties.images = { type: "array", description: "\u591A\u5F20\u6E90\u56FE\u50CF\uFF0C\u6309\u987A\u5E8F\u6392\u5217" };
       }
       properties.size = { type: "string", description: "\u8F93\u51FA\u5C3A\u5BF8" };
       properties.quality = { type: "string", description: "\u751F\u6210\u8D28\u91CF" };
     } else if (modelId === "GIM3P4K") {
       if (operation === "edit") {
-        properties.image = { description: "\u5355\u5F20\u6E90\u56FE\u50CF" };
-        required.push("image");
+        properties.image = { description: "\u4E00\u5F20\u6216\u591A\u5F20\u6E90\u56FE\u50CF" };
+        properties.images = { type: "array", description: "\u591A\u5F20\u6E90\u56FE\u50CF\uFF0C\u6309\u987A\u5E8F\u6392\u5217" };
       }
       if (operation === "compose") {
         properties.images = { type: "array", description: "\u6309\u987A\u5E8F\u6392\u5217\u7684\u6E90\u56FE\u50CF" };
@@ -17589,7 +17594,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       properties.seed = { type: "integer" };
     } else {
       if (["references", "layers", "ocr"].includes(operation)) {
-        properties.image = { description: "\u53EF\u8BBF\u95EE\u7684\u56FE\u50CF URL \u6216 URL \u6570\u7EC4" };
+        properties.image = { description: "\u53EF\u516C\u5F00\u8BBF\u95EE\u7684 https \u56FE\u7247\u94FE\u63A5\u6216\u94FE\u63A5\u6570\u7EC4" };
         required.push("image");
       }
       for (const key of ["size", "output_format", "background", "response_format", "watermark"]) properties[key] = { description: key };
@@ -18137,11 +18142,6 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (info.size > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
     return checked2(await (0, import_promises3.readFile)(path), (0, import_node_path4.basename)(path), path);
   }
-  async function toSeedreamImage(value, options) {
-    if (typeof value === "string" && (/^https:\/\//i.test(value.trim()) || DATA_URL3.test(value.trim()))) return value.trim();
-    const image = await loadImageInput(value, options);
-    return `data:${image.contentType};base64,${image.data.toString("base64")}`;
-  }
   function toLocalPath(text, home) {
     if (/^file:\/\//i.test(text)) return (0, import_node_url2.fileURLToPath)(text);
     if (text === "~") return home;
@@ -18184,8 +18184,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         model: settingsProperties.defaultModel,
         operation: { type: "string", enum: ["generate", "edit", "compose", "references", "transparent", "layers", "ocr"], default: "generate" },
         prompt: { type: "string", minLength: 1 },
-        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u8981\u7F16\u8F91\u6216\u53C2\u8003\u7684\u56FE\u7247\u3002\u4F18\u5148\u4F7F\u7528\u672C\u673A\u56FE\u7247\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84\uFF08\u7528\u6237\u9644\u52A0\u7684\u56FE\u7247\u3001\u4E4B\u524D\u751F\u6210\u7684\u56FE\u7247 savedTo/tempFile\uFF09\uFF0C\u4E5F\u53EF\u7528 file://\u3001https:// \u94FE\u63A5\u6216 data:image/...;base64\u3002\u63D2\u4EF6\u4F1A\u8BFB\u53D6\u56FE\u7247\u5E76\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002Seedream \u53EF\u4F20\u6570\u7EC4\u3002" },
-        images: { type: "array", minItems: 1, items: { type: "string" }, description: "GIM3P4K \u591A\u56FE\u878D\u5408\u7684\u56FE\u7247\uFF0C\u6309\u987A\u5E8F\u6392\u5217\uFF1B\u6BCF\u9879\u683C\u5F0F\u540C image\u3002" },
+        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u8981\u7F16\u8F91\u6216\u53C2\u8003\u7684\u56FE\u7247\uFF0C\u53EF\u4F20\u4E00\u5F20\u6216\u591A\u5F20\uFF08\u6570\u7EC4\uFF09\u3002OIM25FE\u3001GIM3P4K\uFF1A\u4F18\u5148\u7528\u672C\u673A\u56FE\u7247\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84\uFF08\u7528\u6237\u9644\u52A0\u7684\u56FE\u7247\u3001\u4E4B\u524D\u7ED3\u679C\u7684 savedTo/tempFile\uFF09\uFF0C\u4E5F\u53EF\u7528 file://\u3001https:// \u94FE\u63A5\u6216 data:image/...;base64\uFF0C\u63D2\u4EF6\u4F1A\u8BFB\u53D6\u56FE\u7247\u5E76\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002Seedream\uFF1A\u53EA\u63A5\u53D7\u53EF\u516C\u5F00\u8BBF\u95EE\u7684 https:// \u56FE\u7247\u94FE\u63A5\u3002" },
+        images: { type: "array", minItems: 1, items: { type: "string" }, description: "OIM25FE\u3001GIM3P4K \u7684\u591A\u5F20\u56FE\u7247\uFF0C\u6309\u987A\u5E8F\u6392\u5217\uFF08\u4E5F\u53EF\u76F4\u63A5\u7ED9 image \u4F20\u6570\u7EC4\uFF09\uFF1B\u6BCF\u9879\u683C\u5F0F\u540C image\u3002Seedream \u4E0D\u4F7F\u7528\u6B64\u5B57\u6BB5\u3002" },
         size: { type: "string" },
         quality: { type: "string" },
         aspect_ratio: { type: "string" },
@@ -18243,20 +18243,15 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       ].filter(Boolean).join("\n");
     }
     async function prepareImages(input, modelId) {
-      const options = { fetchImpl };
-      const prepared = { ...input };
       if (modelId === MODEL_IDS.SEEDREAM_55) {
-        if (Array.isArray(input.image)) prepared.image = await Promise.all(input.image.map((value) => toSeedreamImage(value, options)));
-        else if (input.image !== void 0) prepared.image = await toSeedreamImage(input.image, options);
-        return prepared;
+        if (input.images !== void 0) throw new Error("Seedream \u8BF7\u7528 image \u4F20\u56FE\u7247\u94FE\u63A5\uFF08\u53EF\u4F20\u6570\u7EC4\uFF09\uFF0C\u4E0D\u4F7F\u7528 images\u3002");
+        return input;
       }
-      if (Array.isArray(input.image)) {
-        if (input.images === void 0) prepared.images = input.image;
-        delete prepared.image;
-      }
-      if (typeof prepared.image === "string") prepared.image = await loadImageInput(prepared.image, options);
-      if (Array.isArray(prepared.images)) prepared.images = await Promise.all(prepared.images.map((value) => loadImageInput(value, options)));
-      return prepared;
+      const sources = [input.image, input.images].flatMap((value) => value === void 0 ? [] : Array.isArray(value) ? value : [value]);
+      const { image, images, ...rest } = input;
+      if (!sources.length) return rest;
+      const loaded = await Promise.all(sources.map((value) => loadImageInput(value, { fetchImpl })));
+      return loaded.length === 1 ? { ...rest, image: loaded[0] } : { ...rest, images: loaded };
     }
     async function runImage(args) {
       await settings.addMissingFields?.().catch(() => {
@@ -18275,6 +18270,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         const result = await plugin.execute(model, operation, input);
         return { config, output: redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]) };
       } catch (error) {
+        if (!error.code) throw new Error(redactSecretValues(error.message, [key]));
         const safe = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6A21\u578B\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
         safe.code = error.code;
         safe.status = error.status;
@@ -18343,7 +18339,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.6.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.6.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

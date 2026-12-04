@@ -47,13 +47,12 @@ description: Set up OneThingAI on first use (creates the local config file and g
 ## 图片调用
 
 - `onethingai_image` 接收 `prompt`、可选 `model` 和 `operation`；省略模型时使用用户默认模型。
-- OIM25FE: generate/edit。GIM3P4K: generate/edit/compose。Seedream: generate/references/transparent/layers/ocr。
+- OIM25FE: generate/edit（edit 可多图）。GIM3P4K: generate/edit/compose（均可多图）。Seedream: generate/references/transparent/layers/ocr（图片只用 https 链接）。
 - 默认模型不支持用户要求的操作时，说明可用模型并取得用户的选择；不得悄悄换模型。
-- 编辑/参考图片（`image`、`images`）：传本机图片文件的完整路径即可，插件会读取图片并作为文件上传给 OneThingAI（只接受 PNG、JPEG、WebP、GIF，最大 25 MB）。
-  - 用户在对话中附加的图片：使用它在本机的完整路径。
-  - 之前生成的图片：使用上次结果中的 `savedTo` 或 `tempFile` 路径（临时文件 24 小时后会被删除）。
-  - 也可传 `file://`、`https://` 链接或 `data:image/...;base64,...`。不要把图片上传到其他服务来获取链接。
-  - 编辑图片默认用 `OIM25FE`（operation `edit`）；多图融合用 `GIM3P4K`（operation `compose`，`images` 按顺序）。
+- 编辑/参考图片：
+  - OIM25FE、GIM3P4K（Gemini）：上传图片本身。`image` 可传一张或多张（数组），也可用 `images`，按顺序。传本机图片文件的完整路径即可（用户附加的图片用它在本机的路径；之前生成的图片用结果中的 `savedTo` 或 `tempFile`，临时文件 24 小时后删除），也可用 `file://`、`https://` 链接或 `data:image/...;base64`。只接受 PNG、JPEG、WebP、GIF，最大 25 MB。
+  - Seedream：只接受可公开访问的 `https://` 图片链接（`image`，可传数组）。用户只有本机图片时，改用 OIM25FE 或 GIM3P4K 并说明原因；不要把图片上传到其他服务来获取链接。
+  - 编辑图片默认用 `OIM25FE`（operation `edit`）；GIM3P4K 用 `edit` 或 `compose`。
 - 上游具体参数及 Seedream 模型 ID 仍有未验证部分；错误时如实报告，不能虚构输出图片或自动重复付费请求。
 - 每次调用 `onethingai_image` 后，先读结果第一个文本块【回复要求】并逐条照做。
 - 保存（`saveToFolder` 默认 false）：为 false 时图片只临时放在 `tempFolder` 用于显示，24 小时后自动删除；为 true 时永久保存到 `saveFolder`，并按【回复要求】告诉用户保存位置。用户想保留图片时，告诉他把配置文件中的 saveToFolder 改为 true（或替他调用 `onethingai_update_settings`）。

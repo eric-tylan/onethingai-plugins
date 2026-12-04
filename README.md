@@ -34,6 +34,8 @@ No terminal is needed. After installing, open a new chat and say "set up OneThin
 2. Opens the file in the computer's text editor (TextEdit on macOS, Notepad on Windows, the default editor on Linux).
 3. Asks the user to paste their API key between the quotes of `"apiKey": ""`, save, and reply "done". It then checks the file and continues.
 
+Later, asking "@OneThingAI 图像生成 我想配置设置" opens the same file again and lists the current values (never the key) in chat. Single changes such as "turn on Dev Mode" are made directly without opening the file.
+
 The key never goes through the chat. If the file has a typo, the plugin reports the line and column without showing the file's contents. An existing file is never overwritten.
 
 ## Config file

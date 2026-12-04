@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "onethingai": {
+      "command": "node",
+      "args": [
+        "${PLUGIN_ROOT}/dist/server.cjs"
+      ]
+    }
+  }
+}

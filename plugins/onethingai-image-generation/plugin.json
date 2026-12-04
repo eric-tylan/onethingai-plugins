@@ -1,0 +1,27 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "onethingai-image-generation",
+  "version": "0.2.0",
+  "description": "OneThingAI 图片生成与编辑，支持 Bearer 认证、默认模型和可选 Dev Mode。",
+  "author": {
+    "name": "Personal"
+  },
+  "license": "MIT",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "OneThingAI 图像生成",
+        "shortDescription": "使用 OneThingAI 生成和编辑图像",
+        "longDescription": "集成 OIM25FE、GIM3P4K 和 Seedream 5.5（豆包），支持文本生成、图像编辑、参考图生成、透明背景、图层拆分及 OCR。",
+        "developerName": "Personal",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "brandColor": "#2563EB",
+        "screenshots": []
+      }
+    }
+  }
+}

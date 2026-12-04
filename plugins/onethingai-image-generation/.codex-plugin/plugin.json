@@ -1,7 +1,7 @@
 {
   "name": "onethingai-image-generation",
-  "version": "0.1.0",
-  "description": "OneThingAI 图像生成与编辑，支持多模型、参考图、图层拆分和 OCR。",
+  "version": "0.2.0",
+  "description": "OneThingAI 图片生成与编辑，支持 Bearer 认证、默认模型和可选 Dev Mode。",
   "author": {
     "name": "Personal"
   },
@@ -25,5 +25,6 @@
     ],
     "brandColor": "#2563EB",
     "screenshots": []
-  }
+  },
+  "mcpServers": "./.mcp.json"
 }

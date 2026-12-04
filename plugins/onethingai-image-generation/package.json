@@ -1,6 +1,6 @@
 {
   "name": "onethingai-image-plugin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OneThingAI image generation and editing plugin core",
   "type": "module",
   "private": true,
@@ -8,7 +8,15 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test",
-    "lint": "node --check src/index.js"
+    "test": "node --test test/*.test.js",
+    "lint": "node --check src/index.js",
+    "build": "node scripts/build.js",
+    "setup:key": "node scripts/setup-key.js"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "ajv": "8.20.0",
+    "esbuild": "0.28.2",
+    "zod": "4.6.7"
   }
 }

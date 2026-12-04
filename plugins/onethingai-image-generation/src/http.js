@@ -13,6 +13,7 @@ export class HttpExecutor {
   }
 
   async request(request, { apiKey, developerMode = false, parse } = {}) {
+    if (typeof apiKey !== 'string' || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error('未配置有效的 OneThingAI API 密钥');
     const headers = { ...(request.headers || {}), Authorization: `Bearer ${apiKey}` };
     const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body };
     let response;
@@ -20,25 +21,25 @@ export class HttpExecutor {
     try {
       response = this.sdk?.request
         ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body })
-        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body });
+        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: 'error', signal: AbortSignal.timeout(120000) });
       responseBody = await readBody(response);
     } catch (error) {
-      const debug = developerMode ? createDebugRecord({ request: debugRequest, error }) : undefined;
+      const debug = developerMode ? createDebugRecord({ request: debugRequest, error }, [apiKey]) : undefined;
       const wrapped = new Error('OneThingAI 请求失败');
       wrapped.code = 'NETWORK_ERROR';
       wrapped.details = developerMode ? debug : undefined;
       throw wrapped;
     }
-    const responseInfo = { status: response.status, headers: headersToObject(response.headers), body: responseBody };
-    const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo }) : undefined;
+    let parsed = responseBody;
+    if (typeof responseBody === 'string') {
+      try { parsed = JSON.parse(responseBody); } catch { /* Text responses are handled below. */ }
+    }
+    const responseInfo = { status: response.status, headers: headersToObject(response.headers), body: parsed };
+    const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo }, [apiKey]) : undefined;
     if (!response.ok) {
       const error = new Error('OneThingAI 上游请求失败');
       error.code = 'UPSTREAM_ERROR'; error.status = response.status; error.details = developerMode ? debug : undefined;
       throw error;
-    }
-    let parsed = responseBody;
-    if (typeof responseBody === 'string') {
-      try { parsed = JSON.parse(responseBody); } catch { /* Preserve non-JSON response for the adapter. */ }
     }
     const result = parse ? parse(parsed) : parsed;
     return { result, debug };

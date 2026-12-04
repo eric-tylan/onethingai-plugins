@@ -22,7 +22,7 @@ export function sanitizeDebug(value, options = {}, key = '') {
     if (DATA_URL.test(value)) return omitted('Base64 image data', value.length);
     if (BASE64_KEY.test(key)) return omitted('Base64 image data', value.length);
     if (value.length > maxStringLength) return omitted('large string', value.length);
-    return value;
+    return sanitizeText(value);
   }
   if (typeof value === 'bigint') return value.toString();
   if (typeof value !== 'object') return String(value);
@@ -63,8 +63,8 @@ export function sanitizeUrl(url) {
   }
 }
 
-export function createDebugRecord({ request, response, error } = {}) {
-  return {
+export function createDebugRecord({ request, response, error } = {}, secrets = []) {
+  const record = {
     request: request && {
       url: sanitizeUrl(request.url), method: request.method, headers: sanitizeHeaders(request.headers), body: sanitizeDebug(request.body),
     },
@@ -73,4 +73,15 @@ export function createDebugRecord({ request, response, error } = {}) {
     },
     error: error ? { name: sanitizeText(error.name || 'Error'), message: sanitizeText(error.message || ''), details: sanitizeDebug(error.details) } : undefined,
   };
+  return redactSecretValues(record, secrets);
+}
+
+export function redactSecretValues(value, secrets = []) {
+  if (typeof value === 'string') {
+    for (const secret of secrets) if (secret) value = value.split(secret).join('[REDACTED]');
+    return value;
+  }
+  if (Array.isArray(value)) return value.map(item => redactSecretValues(item, secrets));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecretValues(item, secrets)]));
+  return value;
 }

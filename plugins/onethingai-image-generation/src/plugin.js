@@ -16,8 +16,9 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
     configSchema: CONFIG_SCHEMA,
     getConfig: () => ({ ...config, enabledModels: [...config.enabledModels] }),
     async configure(nextConfig = {}) {
-      config = validateConfig({ ...config, ...nextConfig });
+      const updated = validateConfig({ ...config, ...nextConfig });
       if (nextConfig.apiKey !== undefined) await credentials.setApiKey(nextConfig.apiKey);
+      config = updated;
       return this.getConfig();
     },
     getModels: () => config.enabledModels.map((id) => MODEL_MAP.get(id)).filter(Boolean).map((adapter) => ({ id: adapter.id, displayName: adapter.displayName, description: adapter.description, operations: adapter.operations })),
@@ -28,6 +29,7 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
       return this;
     },
     async execute(modelId, operation, input = {}) {
+      modelId ??= config.defaultModel;
       if (!config.enabledModels.includes(modelId)) throw new Error(`模型未启用: ${modelId}`);
       const adapter = MODEL_MAP.get(modelId);
       if (!adapter) throw new Error(`不支持的模型: ${modelId}`);

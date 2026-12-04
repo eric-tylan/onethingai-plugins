@@ -33,7 +33,7 @@ test('OIM25FE generation uses JSON endpoint and never exposes credential in debu
 test('GIM3P4K compose preserves repeated image[] multipart fields', async () => {
   let captured;
   const plugin = createOneThingAIPlugin({ credentialStore: new MemoryCredentialStore(), fetchImpl: async (url, init) => { captured = { url, init }; return response({ data: [{ url: 'https://example.com/a.png' }] }); } });
-  await plugin.configure({ apiKey: 'key', enabledModels: ['GIM3P4K'] });
+  await plugin.configure({ apiKey: 'key', enabledModels: ['GIM3P4K'], defaultModel: 'GIM3P4K' });
   await plugin.execute('GIM3P4K', 'compose', { images: ['https://example.com/1.png', 'https://example.com/2.png'], prompt: '融合' });
   assert.equal(captured.url, 'https://api-model.onethingai.com/v2/openai/images/edits');
   assert.equal(captured.init.body.getAll('image[]').length, 2);
@@ -43,7 +43,7 @@ test('GIM3P4K compose preserves repeated image[] multipart fields', async () => 
 test('Seedream layer OCR keeps operation-specific response metadata', async () => {
   let sent;
   const plugin = createOneThingAIPlugin({ credentialStore: new MemoryCredentialStore(), fetchImpl: async (url, init) => { sent = JSON.parse(init.body); return response({ model: sent.model, data: [{ url: 'https://example.com/layer.png', z_index: 1, text_recognition: { text: '标题' } }] }); } });
-  await plugin.configure({ apiKey: 'key', enabledModels: ['doubao-seedream-5-5-261028'] });
+  await plugin.configure({ apiKey: 'key', enabledModels: ['doubao-seedream-5-5-261028'], defaultModel: 'doubao-seedream-5-5-261028' });
   const result = await plugin.execute('doubao-seedream-5-5-261028', 'ocr', { image: 'https://example.com/source.png', prompt: '拆分' });
   assert.equal(sent.layer_decomposition, true);
   assert.equal(sent.layer_decomposition_options.text_recognition, true);

@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "onethingai-image-generation",
-  "version": "0.2.0",
-  "description": "OneThingAI 图片生成与编辑，支持 Bearer 认证、默认模型和可选 Dev Mode。",
+  "version": "0.3.0",
+  "description": "OneThingAI 图片生成与编辑，首次对话引导设置，单一配置文件包含密钥、接口与模型设置。",
   "author": {
     "name": "Personal"
   },

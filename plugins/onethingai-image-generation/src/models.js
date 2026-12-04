@@ -1,7 +1,6 @@
-import { MODEL_IDS } from './config.js';
+import { DEFAULT_CONFIG, MODEL_IDS, resolveEndpoints } from './config.js';
 
-const OPENAI_ENDPOINT = 'https://api-model.onethingai.com/v2/openai/images';
-const SEEDREAM_ENDPOINT = 'https://api-model.onethingai.com/api/v3/images/generations';
+const DEFAULT_URLS = resolveEndpoints(DEFAULT_CONFIG);
 
 function requireString(value, name) {
   if (typeof value !== 'string' || !value.trim()) throw new Error(`${name}不能为空`);
@@ -46,11 +45,11 @@ class Oim25feAdapter {
   description = '支持文本生成图像及图像编辑，可配置图像尺寸和生成质量。';
   operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑' });
 
-  buildRequest(operation, input = {}) {
+  buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
     if (operation === 'generate') {
       const body = { model: this.id, prompt: requireString(input.prompt, 'prompt') };
       for (const key of ['size', 'quality']) if (input[key] !== undefined) body[key] = input[key];
-      return { url: `${OPENAI_ENDPOINT}/generations`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+      return { url: urls.imageGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
     }
     if (operation === 'edit') {
       const image = input.image;
@@ -59,7 +58,7 @@ class Oim25feAdapter {
       const form = new FormData();
       appendField(form, 'model', this.id); appendImage(form, 'image', image); appendField(form, 'prompt', prompt);
       for (const key of ['size', 'quality']) appendField(form, key, input[key]);
-      return { url: `${OPENAI_ENDPOINT}/edits`, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...(input.size ? { size: input.size } : {}), ...(input.quality ? { quality: input.quality } : {}) }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...(input.size ? { size: input.size } : {}), ...(input.quality ? { quality: input.quality } : {}) }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
     }
     throw new Error(`OIM25FE 不支持操作: ${operation}`);
   }
@@ -71,11 +70,11 @@ class Gim3p4kAdapter {
   description = '支持文本生成图像、单图编辑及多图融合，可配置宽高比与随机种子。';
   operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑', compose: '多图编辑与融合' });
 
-  buildRequest(operation, input = {}) {
+  buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
     if (operation === 'generate') {
       const body = { model: this.id, prompt: requireString(input.prompt, 'prompt') };
       for (const key of ['size', 'aspect_ratio', 'seed']) if (input[key] !== undefined) body[key] = input[key];
-      return { url: `${OPENAI_ENDPOINT}/generations`, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
+      return { url: urls.imageGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
     }
     if (operation === 'edit' || operation === 'compose') {
       const images = input.images ?? (input.image !== undefined ? [input.image] : []);
@@ -88,7 +87,7 @@ class Gim3p4kAdapter {
       images.forEach((image) => appendImage(form, field, image));
       appendField(form, 'prompt', prompt);
       for (const key of ['aspect_ratio', 'seed']) appendField(form, key, input[key]);
-      return { url: `${OPENAI_ENDPOINT}/edits`, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}), ...(input.seed !== undefined ? { seed: input.seed } : {}) }, parse: (payload) => provisionalGimParse(payload) };
+      return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}), ...(input.seed !== undefined ? { seed: input.seed } : {}) }, parse: (payload) => provisionalGimParse(payload) };
     }
     throw new Error(`GIM3P4K 不支持操作: ${operation}`);
   }
@@ -107,7 +106,7 @@ class SeedreamAdapter {
   description = '支持文本生成图像、多参考图生成、透明背景、图层拆分及文字识别（OCR）。';
   operations = Object.freeze({ generate: '文本生成图像', references: '参考图生成', transparent: '透明背景图像生成', layers: '图层拆分', ocr: '图层拆分与文字识别' });
 
-  buildRequest(operation, input = {}) {
+  buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
     const body = { model: this.id, prompt: requireString(input.prompt, 'prompt') };
     if (input.image !== undefined) {
       if (Array.isArray(input.image)) {
@@ -131,7 +130,7 @@ class SeedreamAdapter {
     if (!['generate', 'references', 'transparent', 'layers', 'ocr'].includes(operation)) throw new Error(`Seedream 5.5 不支持操作: ${operation}`);
     if (operation === 'references' && body.image === undefined) throw new Error('参考图生成需要 image URL');
     if ((operation === 'layers' || operation === 'ocr') && body.image === undefined) throw new Error('图层拆分需要 image URL');
-    return { url: SEEDREAM_ENDPOINT, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
+    return { url: urls.seedreamGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
   }
 }
 

@@ -12,7 +12,7 @@ export class HttpExecutor {
     if (!sdk && typeof fetchImpl !== 'function') throw new TypeError('需要可用的 fetch 或 SDK 请求执行器');
   }
 
-  async request(request, { apiKey, developerMode = false, parse } = {}) {
+  async request(request, { apiKey, developerMode = false, timeoutMs = 120000, parse } = {}) {
     if (typeof apiKey !== 'string' || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error('未配置有效的 OneThingAI API 密钥');
     const headers = { ...(request.headers || {}), Authorization: `Bearer ${apiKey}` };
     const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body };
@@ -21,7 +21,7 @@ export class HttpExecutor {
     try {
       response = this.sdk?.request
         ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body })
-        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: 'error', signal: AbortSignal.timeout(120000) });
+        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
       responseBody = await readBody(response);
     } catch (error) {
       const debug = developerMode ? createDebugRecord({ request: debugRequest, error }, [apiKey]) : undefined;

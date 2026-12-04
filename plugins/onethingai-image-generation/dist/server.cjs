@@ -17038,624 +17038,936 @@ var StdioServerTransport = class {
   }
 };
 
-// src/server.js
-var import_ajv2 = __toESM(require_ajv(), 1);
+// onethingai: hand the bundled SDK and ajv to the plugin code below
+var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, ListToolsRequestSchema, Ajv: __toESM(require_ajv(), 1).default };
 
-// src/config.js
-var MODEL_IDS = Object.freeze({
-  OIM25FE: "OIM25FE",
-  GIM3P4K: "GIM3P4K",
-  SEEDREAM_55: "doubao-seedream-5-5-261028"
-});
-var DEFAULT_CONFIG = Object.freeze({
-  authorizationMethod: "bearer",
-  defaultModel: MODEL_IDS.OIM25FE,
-  preferForAllImages: false,
-  enabledModels: [MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55],
-  developerMode: false
-});
-var ALL_MODELS = new Set(Object.values(MODEL_IDS));
-function validateConfig(input = {}) {
-  const config2 = {};
-  for (const key of Object.keys(DEFAULT_CONFIG)) config2[key] = input[key] ?? DEFAULT_CONFIG[key];
-  if (config2.authorizationMethod !== "bearer") throw new Error("\u5F53\u524D\u4EC5\u652F\u6301 Bearer Token \u6388\u6743\u65B9\u5F0F");
-  if (!Array.isArray(config2.enabledModels) || !config2.enabledModels.length || !config2.enabledModels.every((model) => ALL_MODELS.has(model))) {
-    throw new Error("\u81F3\u5C11\u542F\u7528\u4E00\u4E2A\u6709\u6548\u6A21\u578B");
-  }
-  config2.enabledModels = [...new Set(config2.enabledModels)];
-  if (!config2.enabledModels.includes(config2.defaultModel)) throw new Error("\u9ED8\u8BA4\u6A21\u578B\u5FC5\u987B\u662F\u5DF2\u542F\u7528\u7684\u6A21\u578B");
-  for (const key of ["developerMode", "preferForAllImages"]) {
-    if (typeof config2[key] !== "boolean") throw new Error(`${key} \u5FC5\u987B\u4E3A\u5E03\u5C14\u503C`);
-  }
-  return config2;
-}
-var CONFIG_SCHEMA = Object.freeze({
-  title: "OneThingAI \u56FE\u50CF\u751F\u6210",
-  description: "\u96C6\u6210 OneThingAI \u63D0\u4F9B\u7684\u591A\u79CD\u56FE\u50CF\u751F\u6210\u6A21\u578B\uFF0C\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\u7B49\u529F\u80FD\u3002",
-  fields: [
-    { key: "authorizationMethod", label: "\u6388\u6743\u65B9\u5F0F", type: "select", options: [{ value: "bearer", label: "Bearer Token" }] },
-    { key: "apiKey", label: "API \u5BC6\u94A5", type: "secret", description: "\u901A\u8FC7\u8FD0\u884C\u73AF\u5883\u6216\u672C\u673A\u79C1\u6709\u5BC6\u94A5\u6587\u4EF6\u63D0\u4F9B\uFF0C\u4E0D\u8FDB\u5165\u666E\u901A\u8BBE\u7F6E\u6216\u804A\u5929\u53C2\u6570\u3002" },
-    { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
-    { key: "preferForAllImages", label: "\u9ED8\u8BA4\u4F7F\u7528 OneThingAI \u5904\u7406\u56FE\u7247\u8BF7\u6C42", type: "boolean", description: "Skill \u4F18\u5148\u4F7F\u7528\u672C\u63D2\u4EF6\uFF1B\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002" },
-    { key: "enabledModels", label: "\u6A21\u578B\u9009\u62E9", type: "checkbox-group" },
-    { key: "developerMode", label: "\u5F00\u53D1\u8005\u6A21\u5F0F", type: "boolean", description: "\u663E\u793A\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8BE6\u60C5\u3002" }
-  ]
-});
+(() => {
+  var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require : typeof Proxy !== "undefined" ? new Proxy(x, {
+    get: (a, b) => (typeof require !== "undefined" ? require : a)[b]
+  }) : x)(function(x) {
+    if (typeof require !== "undefined") return require.apply(this, arguments);
+    throw Error('Dynamic require of "' + x + '" is not supported');
+  });
 
-// src/credentials.js
-var CREDENTIAL_KEY = "onethingai.apiKey";
-var MemoryCredentialStore = class {
-  #values = /* @__PURE__ */ new Map();
-  async get(key) {
-    return this.#values.get(key);
-  }
-  async set(key, value) {
-    this.#values.set(key, value);
-  }
-  async delete(key) {
-    this.#values.delete(key);
-  }
-};
-var CredentialManager = class {
-  constructor(store) {
-    if (!store || typeof store.get !== "function" || typeof store.set !== "function") {
-      throw new TypeError("\u9700\u8981\u63D0\u4F9B\u7B26\u5408\u51ED\u636E\u5B58\u50A8\u63A5\u53E3\u7684\u5BF9\u8C61");
+  // dep:@modelcontextprotocol/sdk/server/index.js
+  var Server = __onethingaiDeps.Server;
+
+  // dep:@modelcontextprotocol/sdk/server/stdio.js
+  var StdioServerTransport = __onethingaiDeps.StdioServerTransport;
+
+  // dep:@modelcontextprotocol/sdk/types.js
+  var CallToolRequestSchema = __onethingaiDeps.CallToolRequestSchema;
+  var ListToolsRequestSchema = __onethingaiDeps.ListToolsRequestSchema;
+
+  // dep:ajv
+  var ajv_default = __onethingaiDeps.Ajv;
+
+  // src/config.js
+  var MODEL_IDS = Object.freeze({
+    OIM25FE: "OIM25FE",
+    GIM3P4K: "GIM3P4K",
+    SEEDREAM_55: "doubao-seedream-5-5-261028"
+  });
+  var MODEL_SUMMARIES = Object.freeze({
+    [MODEL_IDS.OIM25FE]: "\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91",
+    [MODEL_IDS.GIM3P4K]: "\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u5355\u56FE\u7F16\u8F91\u3001\u591A\u56FE\u878D\u5408",
+    [MODEL_IDS.SEEDREAM_55]: "Seedream 5.5\uFF08\u8C46\u5305\uFF09\uFF1A\u6587\u672C\u751F\u6210\u3001\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u3001\u6587\u5B57\u8BC6\u522B"
+  });
+  var DEFAULT_ENDPOINTS = Object.freeze({
+    imageGenerations: "/v2/openai/images/generations",
+    imageEdits: "/v2/openai/images/edits",
+    seedreamGenerations: "/api/v3/images/generations"
+  });
+  var DEFAULT_CONFIG = Object.freeze({
+    defaultModel: MODEL_IDS.OIM25FE,
+    enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
+    developerMode: false,
+    preferForAllImages: false,
+    authorizationMethod: "bearer",
+    baseUrl: "https://api-model.onethingai.com",
+    endpoints: DEFAULT_ENDPOINTS,
+    requestTimeoutSeconds: 120
+  });
+  var ALL_MODELS = new Set(Object.values(MODEL_IDS));
+  var MODEL_LIST = Object.values(MODEL_IDS).join("\u3001");
+  function validateConfig(input = {}) {
+    const config = {};
+    for (const key of Object.keys(DEFAULT_CONFIG)) config[key] = input[key] ?? DEFAULT_CONFIG[key];
+    if (config.authorizationMethod !== "bearer") throw new Error('authorizationMethod \u76EE\u524D\u53EA\u80FD\u662F "bearer"');
+    if (!Array.isArray(config.enabledModels) || !config.enabledModels.length) throw new Error(`enabledModels \u81F3\u5C11\u8981\u542F\u7528\u4E00\u4E2A\u6A21\u578B\uFF0C\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
+    const unknown = config.enabledModels.filter((model) => !ALL_MODELS.has(model));
+    if (unknown.length) throw new Error(`enabledModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknown.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
+    config.enabledModels = [...new Set(config.enabledModels)];
+    if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel\uFF08${config.defaultModel}\uFF09\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A`);
+    for (const key of ["developerMode", "preferForAllImages"]) {
+      if (typeof config[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
     }
-    this.store = store;
-  }
-  async getApiKey() {
-    const value = await this.store.get(CREDENTIAL_KEY);
-    if (!value || typeof value !== "string") throw new Error("\u672A\u914D\u7F6E OneThingAI API \u5BC6\u94A5");
-    return value;
-  }
-  async setApiKey(value) {
-    if (typeof value !== "string" || !value.trim()) throw new Error("API \u5BC6\u94A5\u4E0D\u80FD\u4E3A\u7A7A");
-    await this.store.set(CREDENTIAL_KEY, value.trim());
-  }
-  async clearApiKey() {
-    if (typeof this.store.delete === "function") await this.store.delete(CREDENTIAL_KEY);
-  }
-};
-
-// src/sanitize.js
-var DEFAULT_MAX_STRING_LENGTH = 4096;
-var SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|cookie|password|credential|前缀密钥|密钥/i;
-var BASE64_KEY = /^(b64_json|base64|data)$/i;
-var DATA_URL = /^data:image\/[a-z0-9.+-]+;base64,/i;
-function omitted(label, length) {
-  return length == null ? `[OMITTED: ${label}]` : `[OMITTED: ${label}, ${length} chars]`;
-}
-function sanitizeText(value) {
-  return sanitizeUrl(String(value)).replace(/Bearer\s+[^\s,;]+/gi, "Bearer [REDACTED]").replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, "$1=[REDACTED]");
-}
-function sanitizeDebug(value, options = {}, key = "") {
-  const maxStringLength = options.maxStringLength ?? DEFAULT_MAX_STRING_LENGTH;
-  const seen = options.seen ?? /* @__PURE__ */ new WeakSet();
-  if (value == null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") {
-    if (SENSITIVE_KEY.test(key)) return "[REDACTED]";
-    if (DATA_URL.test(value)) return omitted("Base64 image data", value.length);
-    if (BASE64_KEY.test(key)) return omitted("Base64 image data", value.length);
-    if (value.length > maxStringLength) return omitted("large string", value.length);
-    return sanitizeText(value);
-  }
-  if (typeof value === "bigint") return value.toString();
-  if (typeof value !== "object") return String(value);
-  if (seen.has(value)) return "[OMITTED: circular reference]";
-  seen.add(value);
-  if (value instanceof Uint8Array || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
-    return `[OMITTED: binary data, ${value.byteLength ?? value.length} bytes]`;
-  }
-  if (Array.isArray(value)) return value.map((item) => sanitizeDebug(item, { ...options, seen }, key));
-  const result = {};
-  for (const [childKey, childValue] of Object.entries(value)) {
-    if (SENSITIVE_KEY.test(childKey)) result[childKey] = "[REDACTED]";
-    else result[childKey] = sanitizeDebug(childValue, { ...options, seen }, childKey);
-  }
-  return result;
-}
-function sanitizeHeaders(headers) {
-  const result = {};
-  if (!headers) return result;
-  const entries = typeof headers.entries === "function" ? headers.entries() : Object.entries(headers);
-  for (const [key, value] of entries) {
-    result[key] = /authorization|cookie|set-cookie|api[-_]?key|token|secret/i.test(key) ? "[REDACTED]" : String(value);
-  }
-  return result;
-}
-function sanitizeUrl(url) {
-  if (!url) return url;
-  try {
-    const parsed = new URL(url);
-    for (const key of [...parsed.searchParams.keys()]) {
-      if (SENSITIVE_KEY.test(key)) parsed.searchParams.set(key, "[REDACTED]");
+    config.baseUrl = requireHttpsUrl(config.baseUrl, "baseUrl");
+    if (!config.endpoints || typeof config.endpoints !== "object" || Array.isArray(config.endpoints)) throw new Error("endpoints \u5FC5\u987B\u662F\u4E00\u4E2A\u5BF9\u8C61");
+    const endpoints = {};
+    for (const key of Object.keys(DEFAULT_ENDPOINTS)) {
+      const value = config.endpoints[key] ?? DEFAULT_ENDPOINTS[key];
+      if (typeof value !== "string" || !value.trim()) throw new Error(`endpoints.${key} \u4E0D\u80FD\u4E3A\u7A7A`);
+      endpoints[key] = value.trim();
+      joinUrl(config.baseUrl, endpoints[key], `endpoints.${key}`);
     }
-    return parsed.toString();
-  } catch {
-    return String(url).replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, "$1=[REDACTED]");
+    config.endpoints = endpoints;
+    const timeout = config.requestTimeoutSeconds;
+    if (typeof timeout !== "number" || !Number.isFinite(timeout) || timeout < 5 || timeout > 600) throw new Error("requestTimeoutSeconds \u5FC5\u987B\u662F 5 \u5230 600 \u4E4B\u95F4\u7684\u6570\u5B57");
+    return config;
   }
-}
-function createDebugRecord({ request, response, error: error2 } = {}, secrets = []) {
-  const record2 = {
-    request: request && {
-      url: sanitizeUrl(request.url),
-      method: request.method,
-      headers: sanitizeHeaders(request.headers),
-      body: sanitizeDebug(request.body)
-    },
-    response: response && {
-      status: response.status,
-      headers: sanitizeHeaders(response.headers),
-      body: sanitizeDebug(response.body)
-    },
-    error: error2 ? { name: sanitizeText(error2.name || "Error"), message: sanitizeText(error2.message || ""), details: sanitizeDebug(error2.details) } : void 0
-  };
-  return redactSecretValues(record2, secrets);
-}
-function redactSecretValues(value, secrets = []) {
-  if (typeof value === "string") {
-    for (const secret of secrets) if (secret) value = value.split(secret).join("[REDACTED]");
-    return value;
+  function resolveEndpoints(config) {
+    const result = {};
+    for (const [key, value] of Object.entries(config.endpoints)) result[key] = joinUrl(config.baseUrl, value, `endpoints.${key}`);
+    return result;
   }
-  if (Array.isArray(value)) return value.map((item) => redactSecretValues(item, secrets));
-  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecretValues(item, secrets)]));
-  return value;
-}
-
-// src/http.js
-function headersToObject(headers) {
-  if (!headers) return {};
-  return Object.fromEntries(typeof headers.entries === "function" ? headers.entries() : Object.entries(headers));
-}
-var HttpExecutor = class {
-  constructor({ fetchImpl = globalThis.fetch, sdk } = {}) {
-    this.fetchImpl = fetchImpl;
-    this.sdk = sdk;
-    if (!sdk && typeof fetchImpl !== "function") throw new TypeError("\u9700\u8981\u53EF\u7528\u7684 fetch \u6216 SDK \u8BF7\u6C42\u6267\u884C\u5668");
+  function joinUrl(baseUrl, value, name) {
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `${baseUrl.replace(/\/+$/, "")}/${value.replace(/^\/+/, "")}`;
+    return requireHttpsUrl(url, name);
   }
-  async request(request, { apiKey, developerMode = false, parse: parse3 } = {}) {
-    if (typeof apiKey !== "string" || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error("\u672A\u914D\u7F6E\u6709\u6548\u7684 OneThingAI API \u5BC6\u94A5");
-    const headers = { ...request.headers || {}, Authorization: `Bearer ${apiKey}` };
-    const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body };
-    let response;
-    let responseBody;
+  function requireHttpsUrl(value, name) {
+    let parsed;
     try {
-      response = this.sdk?.request ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body }) : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: "error", signal: AbortSignal.timeout(12e4) });
-      responseBody = await readBody(response);
-    } catch (error2) {
-      const debug2 = developerMode ? createDebugRecord({ request: debugRequest, error: error2 }, [apiKey]) : void 0;
-      const wrapped = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25");
-      wrapped.code = "NETWORK_ERROR";
-      wrapped.details = developerMode ? debug2 : void 0;
-      throw wrapped;
+      parsed = new URL(String(value).trim());
+    } catch {
+      throw new Error(`${name} \u4E0D\u662F\u6709\u6548\u7684\u7F51\u5740`);
     }
-    let parsed = responseBody;
-    if (typeof responseBody === "string") {
+    if (parsed.protocol !== "https:") throw new Error(`${name} \u5FC5\u987B\u4EE5 https:// \u5F00\u5934`);
+    return String(value).trim().replace(/\/+$/, "");
+  }
+  var CONFIG_SCHEMA = Object.freeze({
+    title: "OneThingAI \u56FE\u50CF\u751F\u6210",
+    description: "\u96C6\u6210 OneThingAI \u63D0\u4F9B\u7684\u591A\u79CD\u56FE\u50CF\u751F\u6210\u6A21\u578B\uFF0C\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\u7B49\u529F\u80FD\u3002",
+    fields: [
+      { key: "apiKey", label: "API \u5BC6\u94A5", type: "secret", description: "\u5199\u5728\u672C\u673A\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey \u5B57\u6BB5\uFF08\u6216\u7531\u8FD0\u884C\u73AF\u5883\u63D0\u4F9B\uFF09\uFF0C\u4E0D\u8FDB\u5165\u804A\u5929\u6216\u5DE5\u5177\u53C2\u6570\u3002" },
+      { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
+      { key: "enabledModels", label: "\u53EF\u9009\u6A21\u578B", type: "checkbox-group" },
+      { key: "developerMode", label: "\u5F00\u53D1\u8005\u6A21\u5F0F", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u663E\u793A\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8BE6\u60C5\u3002" },
+      { key: "preferForAllImages", label: "\u9ED8\u8BA4\u4F7F\u7528 OneThingAI \u5904\u7406\u56FE\u7247\u8BF7\u6C42", type: "boolean", description: "Skill \u4F18\u5148\u4F7F\u7528\u672C\u63D2\u4EF6\uFF1B\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002" },
+      { key: "baseUrl", label: "API \u5730\u5740", type: "string" },
+      { key: "endpoints", label: "\u63A5\u53E3\u8DEF\u5F84", type: "object" },
+      { key: "requestTimeoutSeconds", label: "\u8BF7\u6C42\u8D85\u65F6\uFF08\u79D2\uFF09", type: "number" }
+    ]
+  });
+
+  // src/credentials.js
+  var CREDENTIAL_KEY = "onethingai.apiKey";
+  var MemoryCredentialStore = class {
+    #values = /* @__PURE__ */ new Map();
+    async get(key) {
+      return this.#values.get(key);
+    }
+    async set(key, value) {
+      this.#values.set(key, value);
+    }
+    async delete(key) {
+      this.#values.delete(key);
+    }
+  };
+  var CredentialManager = class {
+    constructor(store) {
+      if (!store || typeof store.get !== "function" || typeof store.set !== "function") {
+        throw new TypeError("\u9700\u8981\u63D0\u4F9B\u7B26\u5408\u51ED\u636E\u5B58\u50A8\u63A5\u53E3\u7684\u5BF9\u8C61");
+      }
+      this.store = store;
+    }
+    async getApiKey() {
+      const value = await this.store.get(CREDENTIAL_KEY);
+      if (!value || typeof value !== "string") throw new Error("\u672A\u914D\u7F6E OneThingAI API \u5BC6\u94A5");
+      return value;
+    }
+    async setApiKey(value) {
+      if (typeof value !== "string" || !value.trim()) throw new Error("API \u5BC6\u94A5\u4E0D\u80FD\u4E3A\u7A7A");
+      await this.store.set(CREDENTIAL_KEY, value.trim());
+    }
+    async clearApiKey() {
+      if (typeof this.store.delete === "function") await this.store.delete(CREDENTIAL_KEY);
+    }
+  };
+
+  // src/sanitize.js
+  var DEFAULT_MAX_STRING_LENGTH = 4096;
+  var SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|cookie|password|credential|前缀密钥|密钥/i;
+  var BASE64_KEY = /^(b64_json|base64|data)$/i;
+  var DATA_URL = /^data:image\/[a-z0-9.+-]+;base64,/i;
+  function omitted(label, length) {
+    return length == null ? `[OMITTED: ${label}]` : `[OMITTED: ${label}, ${length} chars]`;
+  }
+  function sanitizeText(value) {
+    return sanitizeUrl(String(value)).replace(/Bearer\s+[^\s,;]+/gi, "Bearer [REDACTED]").replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, "$1=[REDACTED]");
+  }
+  function sanitizeDebug(value, options = {}, key = "") {
+    const maxStringLength = options.maxStringLength ?? DEFAULT_MAX_STRING_LENGTH;
+    const seen = options.seen ?? /* @__PURE__ */ new WeakSet();
+    if (value == null || typeof value === "number" || typeof value === "boolean") return value;
+    if (typeof value === "string") {
+      if (SENSITIVE_KEY.test(key)) return "[REDACTED]";
+      if (DATA_URL.test(value)) return omitted("Base64 image data", value.length);
+      if (BASE64_KEY.test(key)) return omitted("Base64 image data", value.length);
+      if (value.length > maxStringLength) return omitted("large string", value.length);
+      return sanitizeText(value);
+    }
+    if (typeof value === "bigint") return value.toString();
+    if (typeof value !== "object") return String(value);
+    if (seen.has(value)) return "[OMITTED: circular reference]";
+    seen.add(value);
+    if (value instanceof Uint8Array || value instanceof ArrayBuffer || ArrayBuffer.isView(value)) {
+      return `[OMITTED: binary data, ${value.byteLength ?? value.length} bytes]`;
+    }
+    if (Array.isArray(value)) return value.map((item) => sanitizeDebug(item, { ...options, seen }, key));
+    const result = {};
+    for (const [childKey, childValue] of Object.entries(value)) {
+      if (SENSITIVE_KEY.test(childKey)) result[childKey] = "[REDACTED]";
+      else result[childKey] = sanitizeDebug(childValue, { ...options, seen }, childKey);
+    }
+    return result;
+  }
+  function sanitizeHeaders(headers) {
+    const result = {};
+    if (!headers) return result;
+    const entries = typeof headers.entries === "function" ? headers.entries() : Object.entries(headers);
+    for (const [key, value] of entries) {
+      result[key] = /authorization|cookie|set-cookie|api[-_]?key|token|secret/i.test(key) ? "[REDACTED]" : String(value);
+    }
+    return result;
+  }
+  function sanitizeUrl(url) {
+    if (!url) return url;
+    try {
+      const parsed = new URL(url);
+      for (const key of [...parsed.searchParams.keys()]) {
+        if (SENSITIVE_KEY.test(key)) parsed.searchParams.set(key, "[REDACTED]");
+      }
+      return parsed.toString();
+    } catch {
+      return String(url).replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, "$1=[REDACTED]");
+    }
+  }
+  function createDebugRecord({ request, response, error } = {}, secrets = []) {
+    const record = {
+      request: request && {
+        url: sanitizeUrl(request.url),
+        method: request.method,
+        headers: sanitizeHeaders(request.headers),
+        body: sanitizeDebug(request.body)
+      },
+      response: response && {
+        status: response.status,
+        headers: sanitizeHeaders(response.headers),
+        body: sanitizeDebug(response.body)
+      },
+      error: error ? { name: sanitizeText(error.name || "Error"), message: sanitizeText(error.message || ""), details: sanitizeDebug(error.details) } : void 0
+    };
+    return redactSecretValues(record, secrets);
+  }
+  function redactSecretValues(value, secrets = []) {
+    if (typeof value === "string") {
+      for (const secret of secrets) if (secret) value = value.split(secret).join("[REDACTED]");
+      return value;
+    }
+    if (Array.isArray(value)) return value.map((item) => redactSecretValues(item, secrets));
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, redactSecretValues(item, secrets)]));
+    return value;
+  }
+
+  // src/http.js
+  function headersToObject(headers) {
+    if (!headers) return {};
+    return Object.fromEntries(typeof headers.entries === "function" ? headers.entries() : Object.entries(headers));
+  }
+  var HttpExecutor = class {
+    constructor({ fetchImpl = globalThis.fetch, sdk } = {}) {
+      this.fetchImpl = fetchImpl;
+      this.sdk = sdk;
+      if (!sdk && typeof fetchImpl !== "function") throw new TypeError("\u9700\u8981\u53EF\u7528\u7684 fetch \u6216 SDK \u8BF7\u6C42\u6267\u884C\u5668");
+    }
+    async request(request, { apiKey, developerMode = false, timeoutMs = 12e4, parse } = {}) {
+      if (typeof apiKey !== "string" || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error("\u672A\u914D\u7F6E\u6709\u6548\u7684 OneThingAI API \u5BC6\u94A5");
+      const headers = { ...request.headers || {}, Authorization: `Bearer ${apiKey}` };
+      const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body };
+      let response;
+      let responseBody;
       try {
-        parsed = JSON.parse(responseBody);
+        response = this.sdk?.request ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body }) : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
+        responseBody = await readBody(response);
+      } catch (error) {
+        const debug2 = developerMode ? createDebugRecord({ request: debugRequest, error }, [apiKey]) : void 0;
+        const wrapped = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25");
+        wrapped.code = "NETWORK_ERROR";
+        wrapped.details = developerMode ? debug2 : void 0;
+        throw wrapped;
+      }
+      let parsed = responseBody;
+      if (typeof responseBody === "string") {
+        try {
+          parsed = JSON.parse(responseBody);
+        } catch {
+        }
+      }
+      const responseInfo = { status: response.status, headers: headersToObject(response.headers), body: parsed };
+      const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo }, [apiKey]) : void 0;
+      if (!response.ok) {
+        const error = new Error("OneThingAI \u4E0A\u6E38\u8BF7\u6C42\u5931\u8D25");
+        error.code = "UPSTREAM_ERROR";
+        error.status = response.status;
+        error.details = developerMode ? debug : void 0;
+        throw error;
+      }
+      const result = parse ? parse(parsed) : parsed;
+      return { result, debug };
+    }
+  };
+  async function readBody(response) {
+    if (response && typeof response.text === "function") {
+      const text = await response.text();
+      return text;
+    }
+    return response?.body ?? response;
+  }
+
+  // src/models.js
+  var DEFAULT_URLS = resolveEndpoints(DEFAULT_CONFIG);
+  function requireString(value, name) {
+    if (typeof value !== "string" || !value.trim()) throw new Error(`${name}\u4E0D\u80FD\u4E3A\u7A7A`);
+    return value;
+  }
+  function appendField(form, key, value) {
+    if (value !== void 0 && value !== null) form.append(key, String(value));
+  }
+  function appendImage(form, key, image) {
+    if (image instanceof Blob) form.append(key, image, image.name || "image");
+    else if (image instanceof Uint8Array || image instanceof ArrayBuffer) form.append(key, new Blob([image]), "image");
+    else if (typeof image === "string") form.append(key, image);
+    else if (image && typeof image === "object" && image.data !== void 0) {
+      const blob = image.data instanceof Blob ? image.data : new Blob([image.data], { type: image.contentType || "application/octet-stream" });
+      form.append(key, blob, image.filename || "image");
+    } else throw new Error("\u56FE\u50CF\u8F93\u5165\u5FC5\u987B\u662F URL\u3001Blob\u3001\u4E8C\u8FDB\u5236\u6570\u636E\u6216\u6587\u4EF6\u5BF9\u8C61");
+  }
+  function normalizeImageData(data = [], extra = {}) {
+    const items = Array.isArray(data) ? data : [];
+    return {
+      images: items.map((item) => ({
+        url: item?.url,
+        b64Json: item?.b64_json,
+        revisedPrompt: item?.revised_prompt,
+        ...item
+      })),
+      ...extra
+    };
+  }
+  function parseJsonResponse(payload) {
+    if (!payload || typeof payload !== "object") throw new Error("\u4E0A\u6E38\u8FD4\u56DE\u4E86\u65E0\u6CD5\u89E3\u6790\u7684\u54CD\u5E94");
+    return payload;
+  }
+  var Oim25feAdapter = class {
+    id = MODEL_IDS.OIM25FE;
+    displayName = "OIM25FE";
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u53CA\u56FE\u50CF\u7F16\u8F91\uFF0C\u53EF\u914D\u7F6E\u56FE\u50CF\u5C3A\u5BF8\u548C\u751F\u6210\u8D28\u91CF\u3002";
+    operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91" });
+    buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
+      if (operation === "generate") {
+        const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
+        for (const key of ["size", "quality"]) if (input[key] !== void 0) body[key] = input[key];
+        return { url: urls.imageGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+      }
+      if (operation === "edit") {
+        const image = input.image;
+        if (image === void 0) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981 image");
+        const prompt = requireString(input.prompt, "prompt");
+        const form = new FormData();
+        appendField(form, "model", this.id);
+        appendImage(form, "image", image);
+        appendField(form, "prompt", prompt);
+        for (const key of ["size", "quality"]) appendField(form, key, input[key]);
+        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...input.size ? { size: input.size } : {}, ...input.quality ? { quality: input.quality } : {} }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
+      }
+      throw new Error(`OIM25FE \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
+    }
+  };
+  var Gim3p4kAdapter = class {
+    id = MODEL_IDS.GIM3P4K;
+    displayName = "GIM3P4K";
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u5355\u56FE\u7F16\u8F91\u53CA\u591A\u56FE\u878D\u5408\uFF0C\u53EF\u914D\u7F6E\u5BBD\u9AD8\u6BD4\u4E0E\u968F\u673A\u79CD\u5B50\u3002";
+    operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91", compose: "\u591A\u56FE\u7F16\u8F91\u4E0E\u878D\u5408" });
+    buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
+      if (operation === "generate") {
+        const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
+        for (const key of ["size", "aspect_ratio", "seed"]) if (input[key] !== void 0) body[key] = input[key];
+        return { url: urls.imageGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
+      }
+      if (operation === "edit" || operation === "compose") {
+        const images = input.images ?? (input.image !== void 0 ? [input.image] : []);
+        if (!images.length) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981\u81F3\u5C11\u4E00\u4E2A image");
+        if (operation === "edit" && images.length !== 1) throw new Error("\u5355\u56FE\u7F16\u8F91\u53EA\u63A5\u53D7\u4E00\u4E2A image");
+        const prompt = requireString(input.prompt, "prompt");
+        const form = new FormData();
+        appendField(form, "model", this.id);
+        const field = images.length === 1 ? "image" : "image[]";
+        images.forEach((image) => appendImage(form, field, image));
+        appendField(form, "prompt", prompt);
+        for (const key of ["aspect_ratio", "seed"]) appendField(form, key, input[key]);
+        return { url: urls.imageEdits, method: "POST", headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}, ...input.seed !== void 0 ? { seed: input.seed } : {} }, parse: (payload) => provisionalGimParse(payload) };
+      }
+      throw new Error(`GIM3P4K \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
+    }
+  };
+  function provisionalGimParse(payload) {
+    const parsed = parseJsonResponse(payload);
+    const data = parsed.data ?? parsed.images ?? parsed.output ?? [];
+    if (!Array.isArray(data)) throw new Error("GIM3P4K \u54CD\u5E94\u4E2D\u7684\u56FE\u50CF\u7ED3\u679C\u4E0D\u662F\u6570\u7EC4");
+    return normalizeImageData(data, { raw: parsed, provisional: true });
+  }
+  var SeedreamAdapter = class {
+    id = MODEL_IDS.SEEDREAM_55;
+    displayName = "Seedream 5.5\uFF08\u8C46\u5305\uFF09";
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\uFF08OCR\uFF09\u3002";
+    operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", references: "\u53C2\u8003\u56FE\u751F\u6210", transparent: "\u900F\u660E\u80CC\u666F\u56FE\u50CF\u751F\u6210", layers: "\u56FE\u5C42\u62C6\u5206", ocr: "\u56FE\u5C42\u62C6\u5206\u4E0E\u6587\u5B57\u8BC6\u522B" });
+    buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
+      const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
+      if (input.image !== void 0) {
+        if (Array.isArray(input.image)) {
+          if (!input.image.length) throw new Error("image \u6570\u7EC4\u4E0D\u80FD\u4E3A\u7A7A");
+          if (!input.image.every((value) => typeof value === "string")) throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
+          body.image = [...input.image];
+        } else {
+          if (typeof input.image !== "string") throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
+          body.image = input.image;
+        }
+      }
+      for (const key of ["size", "output_format", "background", "response_format", "watermark"]) if (input[key] !== void 0) body[key] = input[key];
+      if (operation === "transparent") {
+        body.output_format ??= "png";
+        body.background ??= "transparent";
+        body.response_format ??= "url";
+      }
+      if (operation === "layers" || operation === "ocr") {
+        body.layer_decomposition = true;
+        if (input.layer_decomposition_options) body.layer_decomposition_options = { ...input.layer_decomposition_options };
+        if (operation === "ocr") body.layer_decomposition_options = { ...body.layer_decomposition_options || {}, text_recognition: true };
+      }
+      if (!["generate", "references", "transparent", "layers", "ocr"].includes(operation)) throw new Error(`Seedream 5.5 \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
+      if (operation === "references" && body.image === void 0) throw new Error("\u53C2\u8003\u56FE\u751F\u6210\u9700\u8981 image URL");
+      if ((operation === "layers" || operation === "ocr") && body.image === void 0) throw new Error("\u56FE\u5C42\u62C6\u5206\u9700\u8981 image URL");
+      return { url: urls.seedreamGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
+    }
+  };
+  function normalizeSeedreamResponse(payload) {
+    const parsed = parseJsonResponse(payload);
+    return {
+      model: parsed.model,
+      created: parsed.created,
+      images: Array.isArray(parsed.data) ? parsed.data.map((item) => ({
+        url: item?.url,
+        b64Json: item?.b64_json,
+        size: item?.size,
+        outputFormat: item?.output_format,
+        background: item?.background,
+        zIndex: item?.z_index,
+        name: item?.name,
+        description: item?.description,
+        boundingBox: item?.bounding_box,
+        textRecognition: item?.text_recognition,
+        raw: item
+      })) : [],
+      usage: parsed.usage,
+      safetyIdentifier: parsed.safety_identifier,
+      raw: parsed
+    };
+  }
+  function imageMetadata(image) {
+    if (typeof image === "string") return { source: image.startsWith("data:") ? "[OMITTED: image data URL]" : image };
+    if (image instanceof Blob) return { filename: image.name || "image", content_type: image.type || "application/octet-stream", size: image.size };
+    if (image instanceof Uint8Array || image instanceof ArrayBuffer) return { content_type: "application/octet-stream", size: image.byteLength ?? image.length, content: "[OMITTED: Binary image data]" };
+    if (image && typeof image === "object") return { filename: image.filename, content_type: image.contentType, size: image.size, content: "[OMITTED: Binary image data]" };
+    return { content: "[OMITTED: image data]" };
+  }
+  var MODEL_ADAPTERS = Object.freeze([new Oim25feAdapter(), new Gim3p4kAdapter(), new SeedreamAdapter()]);
+  var MODEL_MAP = new Map(MODEL_ADAPTERS.map((adapter) => [adapter.id, adapter]));
+
+  // src/tools.js
+  function getToolDefinitions(enabledModels, modelMap) {
+    const tools = [];
+    for (const modelId of enabledModels) {
+      const adapter = modelMap.get(modelId);
+      if (!adapter) continue;
+      for (const [operation, label] of Object.entries(adapter.operations)) {
+        tools.push({
+          name: `onethingai_${modelId.replaceAll("-", "_")}_${operation}`,
+          title: `${adapter.displayName}\uFF1A${label}`,
+          description: `${adapter.description} \u64CD\u4F5C\uFF1A${label}\u3002` + (operation === "edit" || operation === "compose" ? "\u9700\u8981\u63D0\u4F9B\u56FE\u50CF\u8F93\u5165\u3002" : ""),
+          model: modelId,
+          operation,
+          inputSchema: inputSchemaFor(modelId, operation)
+        });
+      }
+    }
+    return tools;
+  }
+  function inputSchemaFor(modelId, operation) {
+    const properties = { prompt: { type: "string", description: "\u751F\u6210\u6216\u7F16\u8F91\u6307\u4EE4" } };
+    const required = ["prompt"];
+    if (modelId === "OIM25FE") {
+      if (operation === "edit") {
+        properties.image = { description: "\u6E90\u56FE\u50CF\u6587\u4EF6\u6216\u4E8C\u8FDB\u5236\u8F93\u5165" };
+        required.push("image");
+      }
+      properties.size = { type: "string", description: "\u8F93\u51FA\u5C3A\u5BF8" };
+      properties.quality = { type: "string", description: "\u751F\u6210\u8D28\u91CF" };
+    } else if (modelId === "GIM3P4K") {
+      if (operation === "edit") {
+        properties.image = { description: "\u5355\u5F20\u6E90\u56FE\u50CF" };
+        required.push("image");
+      }
+      if (operation === "compose") {
+        properties.images = { type: "array", description: "\u6309\u987A\u5E8F\u6392\u5217\u7684\u6E90\u56FE\u50CF" };
+        required.push("images");
+      }
+      properties.size = { type: "string" };
+      properties.aspect_ratio = { type: "string" };
+      properties.seed = { type: "integer" };
+    } else {
+      if (["references", "layers", "ocr"].includes(operation)) {
+        properties.image = { description: "\u53EF\u8BBF\u95EE\u7684\u56FE\u50CF URL \u6216 URL \u6570\u7EC4" };
+        required.push("image");
+      }
+      for (const key of ["size", "output_format", "background", "response_format", "watermark"]) properties[key] = { description: key };
+      if (["layers", "ocr"].includes(operation)) properties.layer_decomposition_options = { type: "object" };
+    }
+    return { type: "object", properties, required, additionalProperties: false };
+  }
+
+  // src/plugin.js
+  function createOneThingAIPlugin({ credentialStore = new MemoryCredentialStore(), sdk, fetchImpl } = {}) {
+    let config = validateConfig();
+    const credentials = new CredentialManager(credentialStore);
+    const http = new HttpExecutor({ sdk, fetchImpl });
+    return {
+      id: "onethingai-image-generation",
+      name: CONFIG_SCHEMA.title,
+      description: CONFIG_SCHEMA.description,
+      configSchema: CONFIG_SCHEMA,
+      getConfig: () => ({ ...config, enabledModels: [...config.enabledModels], endpoints: { ...config.endpoints } }),
+      async configure(nextConfig = {}) {
+        const updated = validateConfig({ ...config, ...nextConfig });
+        if (nextConfig.apiKey !== void 0) await credentials.setApiKey(nextConfig.apiKey);
+        config = updated;
+        return this.getConfig();
+      },
+      getModels: () => config.enabledModels.map((id) => MODEL_MAP.get(id)).filter(Boolean).map((adapter) => ({ id: adapter.id, displayName: adapter.displayName, description: adapter.description, operations: adapter.operations })),
+      getTools: () => getToolDefinitions(config.enabledModels, MODEL_MAP),
+      async register(registry) {
+        if (registry?.registerPlugin) await registry.registerPlugin(this);
+        if (registry?.registerTool) for (const tool of this.getTools()) await registry.registerTool(tool, (input) => this.execute(tool.model, tool.operation, input));
+        return this;
+      },
+      async execute(modelId, operation, input = {}) {
+        modelId ??= config.defaultModel;
+        if (!config.enabledModels.includes(modelId)) throw new Error(`\u6A21\u578B\u672A\u542F\u7528: ${modelId}`);
+        const adapter = MODEL_MAP.get(modelId);
+        if (!adapter) throw new Error(`\u4E0D\u652F\u6301\u7684\u6A21\u578B: ${modelId}`);
+        const request = adapter.buildRequest(operation, input, resolveEndpoints(config));
+        const apiKey = await credentials.getApiKey();
+        return http.request(request, { apiKey, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request.parse });
+      }
+    };
+  }
+
+  // src/settings.js
+  var import_promises = __require("node:fs/promises");
+  var import_node_os = __require("node:os");
+  var import_node_path = __require("node:path");
+  var import_node_crypto = __require("node:crypto");
+  var CONFIG_FILE = "config.json";
+  var LEGACY_SETTINGS_FILE = "settings.json";
+  var LEGACY_KEY_FILE = "api-key";
+  var POSIX = process.platform !== "win32";
+  var CONFIG_NOTES = Object.freeze([
+    "\u8FD9\u662F OneThingAI \u56FE\u50CF\u63D2\u4EF6\u7684\u914D\u7F6E\u6587\u4EF6\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u65F6\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
+    "apiKey\uFF1A\u5728\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\u7C98\u8D34\u4F60\u7684 OneThingAI API Key\uFF08\u53EA\u8981\u5BC6\u94A5\u672C\u8EAB\uFF0C\u4E0D\u8981\u52A0 Bearer\uFF09\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002",
+    "defaultModel\uFF1A\u6CA1\u6709\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A\u3002",
+    "enabledModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u6A21\u578B\u3002\u53EF\u9009\u503C\u89C1 availableModels\uFF08availableModels \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4FEE\u6539\u5B83\u4E0D\u8D77\u4F5C\u7528\uFF09\u3002",
+    "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u51FA\u9519\u65F6\u4F1A\u663E\u793A\u8131\u654F\u7684\u8BF7\u6C42/\u54CD\u5E94\u8BE6\u60C5\u3002",
+    "preferForAllImages\uFF1A\u6539\u6210 true \u65F6\uFF0C\u6CA1\u6709\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\u9ED8\u8BA4\u4EA4\u7ED9\u672C\u63D2\u4EF6\u3002",
+    "baseUrl\u3001endpoints\u3001requestTimeoutSeconds\uFF1AOneThingAI \u63A5\u53E3\u5730\u5740\u4E0E\u8D85\u65F6\uFF0C\u4E00\u822C\u4E0D\u9700\u8981\u4FEE\u6539\u3002"
+  ]);
+  function dataDirectory(env = process.env) {
+    return env.ONETHINGAI_CONFIG_DIR || (0, import_node_path.join)((0, import_node_os.homedir)(), ".config", "onethingai-plugin");
+  }
+  var ConfigFileError = class extends Error {
+    constructor(message, path) {
+      super(message);
+      this.code = "CONFIG_INVALID";
+      this.configPath = path;
+    }
+  };
+  var SettingsStore = class {
+    constructor(directory = dataDirectory()) {
+      this.directory = directory;
+      this.path = (0, import_node_path.join)(directory, CONFIG_FILE);
+      this.queue = Promise.resolve();
+    }
+    /** Raw parsed file, or undefined when it does not exist. Throws ConfigFileError on bad JSON. */
+    async readRaw() {
+      let text;
+      try {
+        text = await (0, import_promises.readFile)(this.path, "utf8");
+      } catch (error) {
+        if (error.code === "ENOENT") return void 0;
+        throw new ConfigFileError(`\u65E0\u6CD5\u8BFB\u53D6\u914D\u7F6E\u6587\u4EF6 ${this.path}\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u6743\u9650\u3002`, this.path);
+      }
+      if (POSIX) await tightenPermissions(this.path);
+      text = text.replace(/^﻿/, "");
+      try {
+        const raw = JSON.parse(text);
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SyntaxError("not an object");
+        return raw;
+      } catch (error) {
+        throw new ConfigFileError(`\u914D\u7F6E\u6587\u4EF6 ${this.path} \u683C\u5F0F\u6709\u8BEF${describePosition(text, error)}\u3002\u8BF7\u68C0\u67E5\u82F1\u6587\u5F15\u53F7\u3001\u9017\u53F7\u548C\u5927\u62EC\u53F7\u662F\u5426\u6210\u5BF9\u3002`, this.path);
+      }
+    }
+    /** Validated settings without the key. Missing file: legacy settings.json or defaults. */
+    async read() {
+      const raw = await this.readRaw() ?? await this.#legacySettings();
+      try {
+        return validateConfig(raw);
+      } catch (error) {
+        throw new ConfigFileError(`\u914D\u7F6E\u6587\u4EF6 ${this.path} \u4E2D\u7684\u8BBE\u7F6E\u6709\u8BEF\uFF1A${error.message}`, this.path);
+      }
+    }
+    /** Non-throwing status for the settings and setup tools. */
+    async inspect() {
+      const exists = await fileExists(this.path);
+      try {
+        return { exists, config: await this.read() };
+      } catch (error) {
+        return { exists, error: error.message };
+      }
+    }
+    /** Key from config.json, or undefined when empty or the file is missing. */
+    async readApiKey() {
+      const raw = await this.readRaw();
+      return normalizeKey(raw?.apiKey, `${this.path} \u4E2D\u7684 apiKey`);
+    }
+    /** Creates config.json with every setting filled in and an empty apiKey. Never overwrites. */
+    ensure() {
+      return this.#serial(async () => {
+        if (await fileExists(this.path)) return { created: false, migrated: false };
+        const legacy = await this.#legacySettings();
+        let config;
+        try {
+          config = validateConfig(legacy);
+        } catch {
+          config = validateConfig();
+        }
+        try {
+          await this.#write(config, "", "wx");
+        } catch (error) {
+          if (error.code === "EEXIST") return { created: false, migrated: false };
+          throw error;
+        }
+        return { created: true, migrated: Object.keys(legacy).length > 0 };
+      });
+    }
+    update(patch) {
+      return this.#serial(async () => {
+        const allowed = ["defaultModel", "enabledModels", "developerMode", "preferForAllImages"];
+        if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002");
+        const raw = await this.readRaw();
+        const config = validateConfig({ ...await this.read(), ...patch });
+        await this.#write(config, typeof raw?.apiKey === "string" ? raw.apiKey : "");
+        return config;
+      });
+    }
+    /** Used by scripts/setup-key.js: stores the key, keeping all other settings. */
+    setApiKey(value) {
+      return this.#serial(async () => {
+        const key = normalizeKey(value, "API Key");
+        if (!key) throw new Error("API Key \u4E0D\u80FD\u4E3A\u7A7A");
+        const raw = await this.readRaw();
+        await this.#write(await this.read(), key);
+        return { created: !raw };
+      });
+    }
+    async #legacySettings() {
+      try {
+        const legacy = JSON.parse(await (0, import_promises.readFile)((0, import_node_path.join)(this.directory, LEGACY_SETTINGS_FILE), "utf8"));
+        const picked = {};
+        for (const key of ["defaultModel", "enabledModels", "developerMode", "preferForAllImages"]) if (legacy?.[key] !== void 0) picked[key] = legacy[key];
+        return picked;
       } catch {
+        return {};
       }
     }
-    const responseInfo = { status: response.status, headers: headersToObject(response.headers), body: parsed };
-    const debug = developerMode ? createDebugRecord({ request: debugRequest, response: responseInfo }, [apiKey]) : void 0;
-    if (!response.ok) {
-      const error2 = new Error("OneThingAI \u4E0A\u6E38\u8BF7\u6C42\u5931\u8D25");
-      error2.code = "UPSTREAM_ERROR";
-      error2.status = response.status;
-      error2.details = developerMode ? debug : void 0;
-      throw error2;
-    }
-    const result = parse3 ? parse3(parsed) : parsed;
-    return { result, debug };
-  }
-};
-async function readBody(response) {
-  if (response && typeof response.text === "function") {
-    const text = await response.text();
-    return text;
-  }
-  return response?.body ?? response;
-}
-
-// src/models.js
-var OPENAI_ENDPOINT = "https://api-model.onethingai.com/v2/openai/images";
-var SEEDREAM_ENDPOINT = "https://api-model.onethingai.com/api/v3/images/generations";
-function requireString(value, name) {
-  if (typeof value !== "string" || !value.trim()) throw new Error(`${name}\u4E0D\u80FD\u4E3A\u7A7A`);
-  return value;
-}
-function appendField(form, key, value) {
-  if (value !== void 0 && value !== null) form.append(key, String(value));
-}
-function appendImage(form, key, image) {
-  if (image instanceof Blob) form.append(key, image, image.name || "image");
-  else if (image instanceof Uint8Array || image instanceof ArrayBuffer) form.append(key, new Blob([image]), "image");
-  else if (typeof image === "string") form.append(key, image);
-  else if (image && typeof image === "object" && image.data !== void 0) {
-    const blob = image.data instanceof Blob ? image.data : new Blob([image.data], { type: image.contentType || "application/octet-stream" });
-    form.append(key, blob, image.filename || "image");
-  } else throw new Error("\u56FE\u50CF\u8F93\u5165\u5FC5\u987B\u662F URL\u3001Blob\u3001\u4E8C\u8FDB\u5236\u6570\u636E\u6216\u6587\u4EF6\u5BF9\u8C61");
-}
-function normalizeImageData(data = [], extra = {}) {
-  const items = Array.isArray(data) ? data : [];
-  return {
-    images: items.map((item) => ({
-      url: item?.url,
-      b64Json: item?.b64_json,
-      revisedPrompt: item?.revised_prompt,
-      ...item
-    })),
-    ...extra
-  };
-}
-function parseJsonResponse(payload) {
-  if (!payload || typeof payload !== "object") throw new Error("\u4E0A\u6E38\u8FD4\u56DE\u4E86\u65E0\u6CD5\u89E3\u6790\u7684\u54CD\u5E94");
-  return payload;
-}
-var Oim25feAdapter = class {
-  id = MODEL_IDS.OIM25FE;
-  displayName = "OIM25FE";
-  description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u53CA\u56FE\u50CF\u7F16\u8F91\uFF0C\u53EF\u914D\u7F6E\u56FE\u50CF\u5C3A\u5BF8\u548C\u751F\u6210\u8D28\u91CF\u3002";
-  operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91" });
-  buildRequest(operation, input = {}) {
-    if (operation === "generate") {
-      const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
-      for (const key of ["size", "quality"]) if (input[key] !== void 0) body[key] = input[key];
-      return { url: `${OPENAI_ENDPOINT}/generations`, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
-    }
-    if (operation === "edit") {
-      const image = input.image;
-      if (image === void 0) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981 image");
-      const prompt = requireString(input.prompt, "prompt");
-      const form = new FormData();
-      appendField(form, "model", this.id);
-      appendImage(form, "image", image);
-      appendField(form, "prompt", prompt);
-      for (const key of ["size", "quality"]) appendField(form, key, input[key]);
-      return { url: `${OPENAI_ENDPOINT}/edits`, method: "POST", headers: {}, body: form, debugBody: { model: this.id, image: imageMetadata(image), prompt, ...input.size ? { size: input.size } : {}, ...input.quality ? { quality: input.quality } : {} }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
-    }
-    throw new Error(`OIM25FE \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
-  }
-};
-var Gim3p4kAdapter = class {
-  id = MODEL_IDS.GIM3P4K;
-  displayName = "GIM3P4K";
-  description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u5355\u56FE\u7F16\u8F91\u53CA\u591A\u56FE\u878D\u5408\uFF0C\u53EF\u914D\u7F6E\u5BBD\u9AD8\u6BD4\u4E0E\u968F\u673A\u79CD\u5B50\u3002";
-  operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91", compose: "\u591A\u56FE\u7F16\u8F91\u4E0E\u878D\u5408" });
-  buildRequest(operation, input = {}) {
-    if (operation === "generate") {
-      const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
-      for (const key of ["size", "aspect_ratio", "seed"]) if (input[key] !== void 0) body[key] = input[key];
-      return { url: `${OPENAI_ENDPOINT}/generations`, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => provisionalGimParse(payload) };
-    }
-    if (operation === "edit" || operation === "compose") {
-      const images = input.images ?? (input.image !== void 0 ? [input.image] : []);
-      if (!images.length) throw new Error("\u56FE\u50CF\u7F16\u8F91\u9700\u8981\u81F3\u5C11\u4E00\u4E2A image");
-      if (operation === "edit" && images.length !== 1) throw new Error("\u5355\u56FE\u7F16\u8F91\u53EA\u63A5\u53D7\u4E00\u4E2A image");
-      const prompt = requireString(input.prompt, "prompt");
-      const form = new FormData();
-      appendField(form, "model", this.id);
-      const field = images.length === 1 ? "image" : "image[]";
-      images.forEach((image) => appendImage(form, field, image));
-      appendField(form, "prompt", prompt);
-      for (const key of ["aspect_ratio", "seed"]) appendField(form, key, input[key]);
-      return { url: `${OPENAI_ENDPOINT}/edits`, method: "POST", headers: {}, body: form, debugBody: { model: this.id, [field]: images.map(imageMetadata), prompt, ...input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}, ...input.seed !== void 0 ? { seed: input.seed } : {} }, parse: (payload) => provisionalGimParse(payload) };
-    }
-    throw new Error(`GIM3P4K \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
-  }
-};
-function provisionalGimParse(payload) {
-  const parsed = parseJsonResponse(payload);
-  const data = parsed.data ?? parsed.images ?? parsed.output ?? [];
-  if (!Array.isArray(data)) throw new Error("GIM3P4K \u54CD\u5E94\u4E2D\u7684\u56FE\u50CF\u7ED3\u679C\u4E0D\u662F\u6570\u7EC4");
-  return normalizeImageData(data, { raw: parsed, provisional: true });
-}
-var SeedreamAdapter = class {
-  id = MODEL_IDS.SEEDREAM_55;
-  displayName = "Seedream 5.5\uFF08\u8C46\u5305\uFF09";
-  description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\uFF08OCR\uFF09\u3002";
-  operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", references: "\u53C2\u8003\u56FE\u751F\u6210", transparent: "\u900F\u660E\u80CC\u666F\u56FE\u50CF\u751F\u6210", layers: "\u56FE\u5C42\u62C6\u5206", ocr: "\u56FE\u5C42\u62C6\u5206\u4E0E\u6587\u5B57\u8BC6\u522B" });
-  buildRequest(operation, input = {}) {
-    const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
-    if (input.image !== void 0) {
-      if (Array.isArray(input.image)) {
-        if (!input.image.length) throw new Error("image \u6570\u7EC4\u4E0D\u80FD\u4E3A\u7A7A");
-        if (!input.image.every((value) => typeof value === "string")) throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
-        body.image = [...input.image];
+    async #write(config, apiKey, flag) {
+      const document = {
+        _\u8BF4\u660E: CONFIG_NOTES,
+        apiKey,
+        defaultModel: config.defaultModel,
+        enabledModels: config.enabledModels,
+        availableModels: MODEL_SUMMARIES,
+        developerMode: config.developerMode,
+        preferForAllImages: config.preferForAllImages,
+        authorizationMethod: config.authorizationMethod,
+        baseUrl: config.baseUrl,
+        endpoints: config.endpoints,
+        requestTimeoutSeconds: config.requestTimeoutSeconds
+      };
+      const content = JSON.stringify(document, null, 2) + "\n";
+      if (flag === "wx") {
+        await (0, import_promises.mkdir)(this.directory, { recursive: true, mode: 448 });
+        await (0, import_promises.writeFile)(this.path, content, { mode: 384, flag: "wx" });
       } else {
-        if (typeof input.image !== "string") throw new Error("Seedream \u53C2\u8003\u56FE\u5FC5\u987B\u662F\u53EF\u8BBF\u95EE\u7684 URL");
-        body.image = input.image;
+        await writePrivateFile(this.path, content);
       }
     }
-    for (const key of ["size", "output_format", "background", "response_format", "watermark"]) if (input[key] !== void 0) body[key] = input[key];
-    if (operation === "transparent") {
-      body.output_format ??= "png";
-      body.background ??= "transparent";
-      body.response_format ??= "url";
+    #serial(task) {
+      const operation = this.queue.then(task);
+      this.queue = operation.catch(() => {
+      });
+      return operation;
     }
-    if (operation === "layers" || operation === "ocr") {
-      body.layer_decomposition = true;
-      if (input.layer_decomposition_options) body.layer_decomposition_options = { ...input.layer_decomposition_options };
-      if (operation === "ocr") body.layer_decomposition_options = { ...body.layer_decomposition_options || {}, text_recognition: true };
-    }
-    if (!["generate", "references", "transparent", "layers", "ocr"].includes(operation)) throw new Error(`Seedream 5.5 \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
-    if (operation === "references" && body.image === void 0) throw new Error("\u53C2\u8003\u56FE\u751F\u6210\u9700\u8981 image URL");
-    if ((operation === "layers" || operation === "ocr") && body.image === void 0) throw new Error("\u56FE\u5C42\u62C6\u5206\u9700\u8981 image URL");
-    return { url: SEEDREAM_ENDPOINT, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
-  }
-};
-function normalizeSeedreamResponse(payload) {
-  const parsed = parseJsonResponse(payload);
-  return {
-    model: parsed.model,
-    created: parsed.created,
-    images: Array.isArray(parsed.data) ? parsed.data.map((item) => ({
-      url: item?.url,
-      b64Json: item?.b64_json,
-      size: item?.size,
-      outputFormat: item?.output_format,
-      background: item?.background,
-      zIndex: item?.z_index,
-      name: item?.name,
-      description: item?.description,
-      boundingBox: item?.bounding_box,
-      textRecognition: item?.text_recognition,
-      raw: item
-    })) : [],
-    usage: parsed.usage,
-    safetyIdentifier: parsed.safety_identifier,
-    raw: parsed
   };
-}
-function imageMetadata(image) {
-  if (typeof image === "string") return { source: image.startsWith("data:") ? "[OMITTED: image data URL]" : image };
-  if (image instanceof Blob) return { filename: image.name || "image", content_type: image.type || "application/octet-stream", size: image.size };
-  if (image instanceof Uint8Array || image instanceof ArrayBuffer) return { content_type: "application/octet-stream", size: image.byteLength ?? image.length, content: "[OMITTED: Binary image data]" };
-  if (image && typeof image === "object") return { filename: image.filename, content_type: image.contentType, size: image.size, content: "[OMITTED: Binary image data]" };
-  return { content: "[OMITTED: image data]" };
-}
-var MODEL_ADAPTERS = Object.freeze([new Oim25feAdapter(), new Gim3p4kAdapter(), new SeedreamAdapter()]);
-var MODEL_MAP = new Map(MODEL_ADAPTERS.map((adapter) => [adapter.id, adapter]));
-
-// src/tools.js
-function getToolDefinitions(enabledModels, modelMap) {
-  const tools = [];
-  for (const modelId of enabledModels) {
-    const adapter = modelMap.get(modelId);
-    if (!adapter) continue;
-    for (const [operation, label] of Object.entries(adapter.operations)) {
-      tools.push({
-        name: `onethingai_${modelId.replaceAll("-", "_")}_${operation}`,
-        title: `${adapter.displayName}\uFF1A${label}`,
-        description: `${adapter.description} \u64CD\u4F5C\uFF1A${label}\u3002` + (operation === "edit" || operation === "compose" ? "\u9700\u8981\u63D0\u4F9B\u56FE\u50CF\u8F93\u5165\u3002" : ""),
-        model: modelId,
-        operation,
-        inputSchema: inputSchemaFor(modelId, operation)
+  async function writePrivateFile(path, content) {
+    await (0, import_promises.mkdir)((0, import_node_path.dirname)(path), { recursive: true, mode: 448 });
+    const temp = `${path}.${(0, import_node_crypto.randomUUID)()}.tmp`;
+    try {
+      await (0, import_promises.writeFile)(temp, content, { mode: 384, flag: "wx" });
+      await (0, import_promises.rename)(temp, path);
+    } finally {
+      await (0, import_promises.unlink)(temp).catch((error) => {
+        if (error.code !== "ENOENT") throw error;
       });
     }
   }
-  return tools;
-}
-function inputSchemaFor(modelId, operation) {
-  const properties = { prompt: { type: "string", description: "\u751F\u6210\u6216\u7F16\u8F91\u6307\u4EE4" } };
-  const required2 = ["prompt"];
-  if (modelId === "OIM25FE") {
-    if (operation === "edit") {
-      properties.image = { description: "\u6E90\u56FE\u50CF\u6587\u4EF6\u6216\u4E8C\u8FDB\u5236\u8F93\u5165" };
-      required2.push("image");
+  async function resolveApiKey({ env = process.env, directory = dataDirectory(env), store = new SettingsStore(directory) } = {}) {
+    if (env.ONETHINGAI_API_KEY) return { value: normalizeKey(env.ONETHINGAI_API_KEY, "ONETHINGAI_API_KEY"), source: "environment" };
+    if (env.ONETHINGAI_API_KEY_FILE) {
+      const value = await readKeyFile(env.ONETHINGAI_API_KEY_FILE);
+      if (value) return { value, source: "keyFileEnvironment" };
     }
-    properties.size = { type: "string", description: "\u8F93\u51FA\u5C3A\u5BF8" };
-    properties.quality = { type: "string", description: "\u751F\u6210\u8D28\u91CF" };
-  } else if (modelId === "GIM3P4K") {
-    if (operation === "edit") {
-      properties.image = { description: "\u5355\u5F20\u6E90\u56FE\u50CF" };
-      required2.push("image");
-    }
-    if (operation === "compose") {
-      properties.images = { type: "array", description: "\u6309\u987A\u5E8F\u6392\u5217\u7684\u6E90\u56FE\u50CF" };
-      required2.push("images");
-    }
-    properties.size = { type: "string" };
-    properties.aspect_ratio = { type: "string" };
-    properties.seed = { type: "integer" };
-  } else {
-    if (["references", "layers", "ocr"].includes(operation)) {
-      properties.image = { description: "\u53EF\u8BBF\u95EE\u7684\u56FE\u50CF URL \u6216 URL \u6570\u7EC4" };
-      required2.push("image");
-    }
-    for (const key of ["size", "output_format", "background", "response_format", "watermark"]) properties[key] = { description: key };
-    if (["layers", "ocr"].includes(operation)) properties.layer_decomposition_options = { type: "object" };
+    const fromConfig = await store.readApiKey();
+    if (fromConfig) return { value: fromConfig, source: "configFile" };
+    const legacy = await readKeyFile((0, import_node_path.join)(directory, LEGACY_KEY_FILE));
+    if (legacy) return { value: legacy, source: "legacyKeyFile" };
+    return { value: void 0, source: void 0 };
   }
-  return { type: "object", properties, required: required2, additionalProperties: false };
-}
-
-// src/plugin.js
-function createOneThingAIPlugin({ credentialStore = new MemoryCredentialStore(), sdk, fetchImpl } = {}) {
-  let config2 = validateConfig();
-  const credentials = new CredentialManager(credentialStore);
-  const http = new HttpExecutor({ sdk, fetchImpl });
-  return {
-    id: "onethingai-image-generation",
-    name: CONFIG_SCHEMA.title,
-    description: CONFIG_SCHEMA.description,
-    configSchema: CONFIG_SCHEMA,
-    getConfig: () => ({ ...config2, enabledModels: [...config2.enabledModels] }),
-    async configure(nextConfig = {}) {
-      const updated = validateConfig({ ...config2, ...nextConfig });
-      if (nextConfig.apiKey !== void 0) await credentials.setApiKey(nextConfig.apiKey);
-      config2 = updated;
-      return this.getConfig();
-    },
-    getModels: () => config2.enabledModels.map((id) => MODEL_MAP.get(id)).filter(Boolean).map((adapter) => ({ id: adapter.id, displayName: adapter.displayName, description: adapter.description, operations: adapter.operations })),
-    getTools: () => getToolDefinitions(config2.enabledModels, MODEL_MAP),
-    async register(registry2) {
-      if (registry2?.registerPlugin) await registry2.registerPlugin(this);
-      if (registry2?.registerTool) for (const tool of this.getTools()) await registry2.registerTool(tool, (input) => this.execute(tool.model, tool.operation, input));
-      return this;
-    },
-    async execute(modelId, operation, input = {}) {
-      modelId ??= config2.defaultModel;
-      if (!config2.enabledModels.includes(modelId)) throw new Error(`\u6A21\u578B\u672A\u542F\u7528: ${modelId}`);
-      const adapter = MODEL_MAP.get(modelId);
-      if (!adapter) throw new Error(`\u4E0D\u652F\u6301\u7684\u6A21\u578B: ${modelId}`);
-      const request = adapter.buildRequest(operation, input);
-      const apiKey = await credentials.getApiKey();
-      return http.request(request, { apiKey, developerMode: config2.developerMode, parse: request.parse });
-    }
-  };
-}
-
-// src/settings.js
-var import_promises = require("node:fs/promises");
-var import_node_os = require("node:os");
-var import_node_path = require("node:path");
-var import_node_crypto = require("node:crypto");
-function dataDirectory(env = process.env) {
-  return env.ONETHINGAI_CONFIG_DIR || (0, import_node_path.join)((0, import_node_os.homedir)(), ".config", "onethingai-plugin");
-}
-var SettingsStore = class {
-  constructor(directory = dataDirectory()) {
-    this.directory = directory;
-    this.queue = Promise.resolve();
-  }
-  async read() {
-    try {
-      return validateConfig(JSON.parse(await (0, import_promises.readFile)((0, import_node_path.join)(this.directory, "settings.json"), "utf8")));
-    } catch (error2) {
-      if (error2.code === "ENOENT") return validateConfig();
-      throw new Error("\u65E0\u6CD5\u8BFB\u53D6\u6709\u6548\u7684 OneThingAI \u8BBE\u7F6E\uFF0C\u8BF7\u68C0\u67E5\u672C\u673A settings.json\u3002");
-    }
-  }
-  update(patch) {
-    const operation = this.queue.then(async () => {
-      const allowed = ["defaultModel", "enabledModels", "developerMode", "preferForAllImages"];
-      if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002");
-      const config2 = validateConfig({ ...await this.read(), ...patch });
-      await writePrivateFile((0, import_node_path.join)(this.directory, "settings.json"), JSON.stringify(config2, null, 2) + "\n");
-      return config2;
-    });
-    this.queue = operation.catch(() => {
-    });
-    return operation;
-  }
-};
-async function writePrivateFile(path, content) {
-  await (0, import_promises.mkdir)((0, import_node_path.dirname)(path), { recursive: true, mode: 448 });
-  const temp = `${path}.${(0, import_node_crypto.randomUUID)()}.tmp`;
-  try {
-    await (0, import_promises.writeFile)(temp, content, { mode: 384, flag: "wx" });
-    await (0, import_promises.rename)(temp, path);
-  } finally {
-    await (0, import_promises.unlink)(temp).catch((error2) => {
-      if (error2.code !== "ENOENT") throw error2;
-    });
-  }
-}
-async function readApiKey({ env = process.env, directory = dataDirectory(env) } = {}) {
-  let value = env.ONETHINGAI_API_KEY;
-  if (!value) {
-    const path = env.ONETHINGAI_API_KEY_FILE || (0, import_node_path.join)(directory, "api-key");
+  async function readKeyFile(path) {
     try {
       const info = await (0, import_promises.stat)(path);
-      if (process.platform !== "win32" && info.mode & 63) throw new Error("\u5BC6\u94A5\u6587\u4EF6\u6743\u9650\u8FC7\u5BBD\uFF0C\u8BF7\u8BBE\u7F6E\u4E3A\u4EC5\u5F53\u524D\u7528\u6237\u53EF\u8BFB\u5199 (chmod 600)\u3002");
-      value = await (0, import_promises.readFile)(path, "utf8");
-    } catch (error2) {
-      if (error2.code === "ENOENT") return void 0;
-      throw error2;
+      if (POSIX && info.mode & 63) throw new Error("\u5BC6\u94A5\u6587\u4EF6\u6743\u9650\u8FC7\u5BBD\uFF0C\u8BF7\u8BBE\u7F6E\u4E3A\u4EC5\u5F53\u524D\u7528\u6237\u53EF\u8BFB\u5199 (chmod 600)\u3002");
+      return normalizeKey(await (0, import_promises.readFile)(path, "utf8"), "\u5BC6\u94A5\u6587\u4EF6");
+    } catch (error) {
+      if (error.code === "ENOENT") return void 0;
+      throw error;
     }
   }
-  value = value.trim();
-  if (!value || /[\r\n]/.test(value) || /^Bearer\s/i.test(value)) throw new Error("\u8BF7\u8F93\u5165\u539F\u59CB API Key\uFF0C\u4E0D\u8981\u5305\u542B Bearer \u524D\u7F00\u6216\u6362\u884C\u3002");
-  return value;
-}
+  function normalizeKey(value, name) {
+    if (value === void 0 || value === null) return void 0;
+    if (typeof value !== "string") throw new Error(`${name} \u5FC5\u987B\u5199\u5728\u82F1\u6587\u5F15\u53F7\u4E2D`);
+    const key = value.trim().replace(/^Bearer\s+/i, "").trim();
+    if (!key) return void 0;
+    if (/[\s"']/.test(key)) throw new Error(`${name} \u4E2D\u542B\u6709\u7A7A\u683C\u3001\u6362\u884C\u6216\u5F15\u53F7\uFF0C\u8BF7\u53EA\u7C98\u8D34\u5BC6\u94A5\u672C\u8EAB\u3002`);
+    return key;
+  }
+  async function fileExists(path) {
+    try {
+      await (0, import_promises.stat)(path);
+      return true;
+    } catch (error) {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    }
+  }
+  async function tightenPermissions(path) {
+    try {
+      const info = await (0, import_promises.stat)(path);
+      if (info.mode & 63) await (0, import_promises.chmod)(path, 384);
+    } catch {
+    }
+  }
+  function describePosition(text, error) {
+    const message = String(error?.message ?? "");
+    const lineColumn = message.match(/line (\d+) column (\d+)/);
+    if (lineColumn) return `\uFF08\u7B2C ${lineColumn[1]} \u884C\u7B2C ${lineColumn[2]} \u5217\u9644\u8FD1\uFF09`;
+    const position = message.match(/position (\d+)/);
+    if (!position) return "";
+    const before = text.slice(0, Number(position[1]));
+    const line = before.split("\n").length;
+    return `\uFF08\u7B2C ${line} \u884C\u7B2C ${before.length - before.lastIndexOf("\n")} \u5217\u9644\u8FD1\uFF09`;
+  }
 
-// src/service.js
-var settingsProperties = {
-  defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
-  enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
-  developerMode: { type: "boolean", description: "\u662F\u5426\u8FD4\u56DE\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8C03\u8BD5\u4FE1\u606F\u3002" },
-  preferForAllImages: { type: "boolean", description: "Skill \u662F\u5426\u4F18\u5148\u4F7F\u7528 OneThingAI \u5904\u7406\u672A\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\uFF1B\u4E0D\u8986\u76D6\u7528\u6237\u660E\u786E\u7684\u5DE5\u5177\u9009\u62E9\u3002" }
-};
-var TOOL_DEFINITIONS = [
-  { name: "onethingai_get_settings", description: "\u8BFB\u53D6 OneThingAI \u9ED8\u8BA4\u6A21\u578B\u3001Dev Mode\u3001\u56FE\u7247\u5DE5\u5177\u504F\u597D\u53CA\u662F\u5426\u5DF2\u914D\u7F6E\u5BC6\u94A5\uFF1B\u4E0D\u8FD4\u56DE\u5BC6\u94A5\u3002\u56FE\u7247\u8BF7\u6C42\u8DEF\u7531\u524D\u8BFB\u53D6\u6B64\u5DE5\u5177\u3002", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
-  { name: "onethingai_update_settings", description: "\u6309\u7528\u6237\u8981\u6C42\u4FDD\u5B58\u672C\u673A OneThingAI \u504F\u597D\u3002\u53EA\u4FEE\u6539\u63D0\u4F9B\u7684\u5B57\u6BB5\uFF0C\u4E0D\u63A5\u53D7 API Key\u3002", inputSchema: { type: "object", properties: settingsProperties, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
-  { name: "onethingai_image", description: "\u901A\u8FC7 OneThingAI \u751F\u6210\u6216\u7F16\u8F91\u56FE\u7247\u3002\u7701\u7565 model \u65F6\u4F7F\u7528\u9ED8\u8BA4\u6A21\u578B\u3002\u4F1A\u6D88\u8017 OneThingAI API \u989D\u5EA6\u3002\u8C03\u7528\u524D\u68C0\u67E5\u7528\u6237\u5DE5\u5177\u504F\u597D\u3002", inputSchema: {
-    type: "object",
-    properties: {
-      model: settingsProperties.defaultModel,
-      operation: { type: "string", enum: ["generate", "edit", "compose", "references", "transparent", "layers", "ocr"], default: "generate" },
-      prompt: { type: "string", minLength: 1 },
-      image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u6E90\u56FE\u7247 HTTPS URL\uFF1BSeedream \u652F\u6301 URL \u6570\u7EC4\u3002" },
-      images: { type: "array", minItems: 1, items: { type: "string" }, description: "GIM3P4K \u591A\u56FE\u878D\u5408\u4F7F\u7528\u7684\u56FE\u7247 URL\u3002" },
-      size: { type: "string" },
-      quality: { type: "string" },
-      aspect_ratio: { type: "string" },
-      seed: { type: "integer" },
-      output_format: { type: "string" },
-      background: { type: "string" },
-      response_format: { type: "string" },
-      watermark: { type: "boolean" },
-      layer_decomposition_options: { type: "object" }
-    },
-    required: ["prompt"],
-    additionalProperties: false
-  }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } }
-];
-function createService({ settings = new SettingsStore(), getKey = readApiKey, fetchImpl } = {}) {
-  return {
-    async call(name, args = {}) {
-      if (name === "onethingai_get_settings") {
-        const config3 = await settings.read();
-        return {
-          ...config3,
-          authConfigured: Boolean(await getKey()),
-          authentication: "Authorization: Bearer <API_KEY>",
-          settingsSchema: CONFIG_SCHEMA,
-          routingNote: "\u8FD9\u662F Skill \u7684\u9ED8\u8BA4\u504F\u597D\uFF0C\u4E0D\u662F\u5F3A\u5236\u5168\u5C40\u8DEF\u7531\uFF1B\u59CB\u7EC8\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002"
-        };
-      }
-      if (name === "onethingai_update_settings") return settings.update(args);
-      if (name !== "onethingai_image") throw new Error("\u672A\u77E5 OneThingAI \u5DE5\u5177");
-      const config2 = await settings.read();
-      const selectedModel = args.model ?? config2.defaultModel;
-      if (!config2.enabledModels.includes(selectedModel)) throw new Error("\u6240\u9009\u6A21\u578B\u672A\u542F\u7528\u3002");
-      if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? "generate")) throw new Error("\u6240\u9009\u6A21\u578B\u4E0D\u652F\u6301\u6B64\u64CD\u4F5C\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u652F\u6301\u8BE5\u64CD\u4F5C\u7684\u6A21\u578B\u3002");
-      const key = await getKey();
-      if (!key) throw new Error("\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u8FD0\u884C\u63D2\u4EF6 scripts/setup-key.js\uFF0C\u6216\u5411 MCP \u8FDB\u7A0B\u63D0\u4F9B ONETHINGAI_API_KEY\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002");
-      const { model, operation = "generate", ...input } = args;
-      const plugin = createOneThingAIPlugin({ fetchImpl });
-      await plugin.configure({ ...config2, apiKey: key });
+  // src/editor.js
+  var import_node_child_process = __require("node:child_process");
+  function openInEditor(path, platform = process.platform) {
+    const [command, args] = platform === "darwin" ? ["open", ["-t", path]] : platform === "win32" ? ["notepad.exe", [path]] : ["xdg-open", [path]];
+    return new Promise((resolve) => {
+      let child;
       try {
-        const result = await plugin.execute(model, operation, input);
-        return redactSecretValues({ model: model ?? config2.defaultModel, operation, ...result }, [key]);
-      } catch (error2) {
-        const safe = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6A21\u578B\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
-        safe.code = error2.code;
-        safe.status = error2.status;
-        safe.details = config2.developerMode ? redactSecretValues(sanitizeDebug(error2.details), [key]) : void 0;
-        throw safe;
+        child = (0, import_node_child_process.spawn)(command, args, { detached: true, stdio: "ignore", windowsHide: false });
+      } catch {
+        resolve(false);
+        return;
       }
-    }
-  };
-}
-
-// src/server.js
-var server = new Server({ name: "onethingai", version: "0.2.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. Never ask for API keys in chat or tool arguments." });
-var service = createService();
-var ajv = new import_ajv2.default({ strict: false, allErrors: false });
-var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));
-server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFINITIONS }));
-server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
-  try {
-    const validate2 = validators.get(params.name);
-    if (!validate2 || !validate2(params.arguments ?? {})) throw new Error("\u5DE5\u5177\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u6839\u636E\u5DE5\u5177\u5B57\u6BB5\u91CD\u8BD5\u3002");
-    const result = await service.call(params.name, params.arguments ?? {});
-    return { content: [{ type: "text", text: JSON.stringify(result) }] };
-  } catch (error2) {
-    return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: error2.message, code: error2.code, status: error2.status, debug: error2.details }) }] };
+      child.once("error", () => resolve(false));
+      child.once("spawn", () => {
+        child.unref();
+        resolve(true);
+      });
+    });
   }
-});
-server.connect(new StdioServerTransport()).catch(() => {
-  console.error("OneThingAI MCP server failed to start.");
-  process.exitCode = 1;
-});
+
+  // src/service.js
+  var settingsProperties = {
+    defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
+    enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
+    developerMode: { type: "boolean", description: "\u662F\u5426\u8FD4\u56DE\u7ECF\u8FC7\u8131\u654F\u7684\u8BF7\u6C42\u548C\u54CD\u5E94\u8C03\u8BD5\u4FE1\u606F\u3002\u9ED8\u8BA4 false\u3002" },
+    preferForAllImages: { type: "boolean", description: "Skill \u662F\u5426\u4F18\u5148\u4F7F\u7528 OneThingAI \u5904\u7406\u672A\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\uFF1B\u4E0D\u8986\u76D6\u7528\u6237\u660E\u786E\u7684\u5DE5\u5177\u9009\u62E9\u3002" }
+  };
+  var TOOL_DEFINITIONS = [
+    { name: "onethingai_setup", description: "\u9996\u6B21\u4F7F\u7528\u6216\u7528\u6237\u8981\u6C42\u8BBE\u7F6E/\u914D\u7F6E OneThingAI \u65F6\u8C03\u7528\u3002\u82E5\u672C\u673A\u914D\u7F6E\u6587\u4EF6 config.json \u4E0D\u5B58\u5728\u5219\u521B\u5EFA\uFF08\u5DF2\u9884\u586B API \u5730\u5740\u3001\u63A5\u53E3\u3001\u9ED8\u8BA4\u6A21\u578B\u3001\u53EF\u9009\u6A21\u578B\uFF0CdeveloperMode \u4E3A false\uFF0CapiKey \u7559\u7A7A\uFF09\uFF0C\u5E76\u5C1D\u8BD5\u7528\u6587\u672C\u7F16\u8F91\u5668\u6253\u5F00\uFF0C\u8BA9\u7528\u6237\u81EA\u5DF1\u628A API Key \u7C98\u8D34\u8FDB\u6587\u4EF6\u3002\u4E0D\u4F1A\u8986\u76D6\u5DF2\u6709\u6587\u4EF6\uFF0C\u4E0D\u63A5\u53D7\u4E5F\u4E0D\u8FD4\u56DE\u5BC6\u94A5\u3002", inputSchema: { type: "object", properties: { openFile: { type: "boolean", default: true, description: "\u662F\u5426\u5728\u672C\u673A\u6587\u672C\u7F16\u8F91\u5668\u4E2D\u6253\u5F00\u914D\u7F6E\u6587\u4EF6\u3002" } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+    { name: "onethingai_get_settings", description: "\u8BFB\u53D6 OneThingAI \u9ED8\u8BA4\u6A21\u578B\u3001Dev Mode\u3001\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3001\u914D\u7F6E\u6587\u4EF6\u4F4D\u7F6E\u53CA\u662F\u5426\u5DF2\u914D\u7F6E\u5BC6\u94A5\uFF1B\u4E0D\u8FD4\u56DE\u5BC6\u94A5\u3002setupRequired \u4E3A true \u65F6\u5148\u8C03\u7528 onethingai_setup\u3002\u56FE\u7247\u8BF7\u6C42\u8DEF\u7531\u524D\u8BFB\u53D6\u6B64\u5DE5\u5177\u3002", inputSchema: { type: "object", properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+    { name: "onethingai_update_settings", description: "\u6309\u7528\u6237\u8981\u6C42\u4FDD\u5B58\u672C\u673A OneThingAI \u504F\u597D\u5230 config.json\u3002\u53EA\u4FEE\u6539\u63D0\u4F9B\u7684\u5B57\u6BB5\uFF0C\u4FDD\u7559\u6587\u4EF6\u4E2D\u7684\u5BC6\u94A5\uFF0C\u4E0D\u63A5\u53D7 API Key\u3002", inputSchema: { type: "object", properties: settingsProperties, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+    { name: "onethingai_image", description: "\u901A\u8FC7 OneThingAI \u751F\u6210\u6216\u7F16\u8F91\u56FE\u7247\u3002\u7701\u7565 model \u65F6\u4F7F\u7528\u9ED8\u8BA4\u6A21\u578B\u3002\u4F1A\u6D88\u8017 OneThingAI API \u989D\u5EA6\u3002\u8C03\u7528\u524D\u68C0\u67E5\u7528\u6237\u5DE5\u5177\u504F\u597D\u3002", inputSchema: {
+      type: "object",
+      properties: {
+        model: settingsProperties.defaultModel,
+        operation: { type: "string", enum: ["generate", "edit", "compose", "references", "transparent", "layers", "ocr"], default: "generate" },
+        prompt: { type: "string", minLength: 1 },
+        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u6E90\u56FE\u7247 HTTPS URL\uFF1BSeedream \u652F\u6301 URL \u6570\u7EC4\u3002" },
+        images: { type: "array", minItems: 1, items: { type: "string" }, description: "GIM3P4K \u591A\u56FE\u878D\u5408\u4F7F\u7528\u7684\u56FE\u7247 URL\u3002" },
+        size: { type: "string" },
+        quality: { type: "string" },
+        aspect_ratio: { type: "string" },
+        seed: { type: "integer" },
+        output_format: { type: "string" },
+        background: { type: "string" },
+        response_format: { type: "string" },
+        watermark: { type: "boolean" },
+        layer_decomposition_options: { type: "object" }
+      },
+      required: ["prompt"],
+      additionalProperties: false
+    }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } }
+  ];
+  var KEY_SOURCES = {
+    environment: "\u73AF\u5883\u53D8\u91CF ONETHINGAI_API_KEY",
+    keyFileEnvironment: "\u73AF\u5883\u53D8\u91CF ONETHINGAI_API_KEY_FILE \u6307\u5411\u7684\u6587\u4EF6",
+    configFile: "\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey",
+    legacyKeyFile: "\u65E7\u7248\u5BC6\u94A5\u6587\u4EF6 api-key"
+  };
+  function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor } = {}) {
+    const findKey = async () => {
+      const found = getKey ? await getKey() : await resolveApiKey({ directory: settings.directory, store: settings });
+      return typeof found === "string" || found === void 0 ? { value: found, source: found ? "custom" : void 0 } : found;
+    };
+    async function status() {
+      const { exists, config, error } = await settings.inspect();
+      let auth = {};
+      let keyError;
+      try {
+        auth = await findKey();
+      } catch (e) {
+        keyError = e.message;
+      }
+      const configError = error ?? keyError;
+      const authConfigured = Boolean(auth.value);
+      return { exists, config, configError, authConfigured, authSource: auth.source, setupRequired: Boolean(configError) || !authConfigured };
+    }
+    function nextSteps({ exists, configError, authConfigured, opened }) {
+      const path = settings.path;
+      if (configError) return `\u914D\u7F6E\u6587\u4EF6\u9700\u8981\u4FEE\u6B63\uFF1A${configError} \u8BF7\u7528\u6587\u672C\u7F16\u8F91\u5668\u6253\u5F00 ${path} \u6539\u6B63\u540E\u4FDD\u5B58\u3002`;
+      if (authConfigured) return `\u8BBE\u7F6E\u5DF2\u5B8C\u6210\uFF0C\u53EF\u4EE5\u76F4\u63A5\u4F7F\u7528\u3002\u5176\u4ED6\u9009\u9879\uFF08\u9ED8\u8BA4\u6A21\u578B\u3001\u53EF\u9009\u6A21\u578B\u3001developerMode \u7B49\uFF09\u90FD\u5728 ${path} \u4E2D\uFF0C\u53EF\u968F\u65F6\u4FEE\u6539\u3002`;
+      return [
+        opened ? `\u5DF2\u5728\u6587\u672C\u7F16\u8F91\u5668\u4E2D\u6253\u5F00\u914D\u7F6E\u6587\u4EF6\uFF1A${path}` : `\u8BF7\u7528\u6587\u672C\u7F16\u8F91\u5668\uFF08\u5982\u8BB0\u4E8B\u672C\u6216 TextEdit\uFF09\u6253\u5F00\u914D\u7F6E\u6587\u4EF6\uFF1A${path}`,
+        '\u627E\u5230 "apiKey": ""\uFF0C\u628A\u4F60\u7684 OneThingAI API Key \u7C98\u8D34\u5230\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\uFF0C\u7136\u540E\u4FDD\u5B58\u3002',
+        "\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002\u5176\u4ED6\u8BBE\u7F6E\u5DF2\u9884\u5148\u586B\u597D\uFF1BdeveloperMode \u9ED8\u8BA4 false\uFF0C\u9700\u8981\u65F6\u53EF\u6539\u4E3A true\u3002",
+        exists ? "" : "\uFF08\u6587\u4EF6\u521A\u521A\u521B\u5EFA\u3002\uFF09",
+        "\u4FDD\u5B58\u540E\u544A\u8BC9\u6211\u201C\u597D\u4E86\u201D\uFF0C\u6211\u4F1A\u68C0\u67E5\u914D\u7F6E\u662F\u5426\u751F\u6548\u3002"
+      ].filter(Boolean).join("\n");
+    }
+    return {
+      async call(name, args = {}) {
+        if (name === "onethingai_setup") {
+          const { created, migrated } = await settings.ensure();
+          const state = await status();
+          let opened = false;
+          if (args.openFile !== false && state.setupRequired) opened = await openFile(settings.path).catch(() => false);
+          return {
+            configPath: settings.path,
+            created,
+            migratedFromOldSettings: migrated,
+            openedInEditor: opened,
+            authConfigured: state.authConfigured,
+            authSource: state.authSource && KEY_SOURCES[state.authSource],
+            setupRequired: state.setupRequired,
+            configError: state.configError,
+            nextSteps: nextSteps({ ...state, exists: !created, opened })
+          };
+        }
+        if (name === "onethingai_get_settings") {
+          const state = await status();
+          const base = {
+            configPath: settings.path,
+            configFileExists: state.exists,
+            setupRequired: state.setupRequired,
+            authConfigured: state.authConfigured,
+            authSource: state.authSource && KEY_SOURCES[state.authSource],
+            authentication: "Authorization: Bearer <API_KEY>"
+          };
+          if (state.setupRequired) base.nextSteps = state.exists || state.configError ? nextSteps(state) : "\u5C1A\u672A\u8BBE\u7F6E\u3002\u8BF7\u8C03\u7528 onethingai_setup \u521B\u5EFA\u914D\u7F6E\u6587\u4EF6\uFF0C\u5E76\u5F15\u5BFC\u7528\u6237\u628A API Key \u7C98\u8D34\u8FDB\u6587\u4EF6\u3002";
+          if (!state.config) return { ...base, configError: state.configError };
+          return {
+            ...state.config,
+            ...base,
+            configError: state.configError,
+            resolvedEndpoints: resolveEndpoints(state.config),
+            settingsSchema: CONFIG_SCHEMA,
+            routingNote: "\u8FD9\u662F Skill \u7684\u9ED8\u8BA4\u504F\u597D\uFF0C\u4E0D\u662F\u5F3A\u5236\u5168\u5C40\u8DEF\u7531\uFF1B\u59CB\u7EC8\u5C0A\u91CD\u7528\u6237\u660E\u786E\u6307\u5B9A\u7684\u5176\u4ED6\u5DE5\u5177\u3002"
+          };
+        }
+        if (name === "onethingai_update_settings") return settings.update(args);
+        if (name !== "onethingai_image") throw new Error("\u672A\u77E5 OneThingAI \u5DE5\u5177");
+        const config = await settings.read();
+        const selectedModel = args.model ?? config.defaultModel;
+        if (!config.enabledModels.includes(selectedModel)) throw new Error("\u6240\u9009\u6A21\u578B\u672A\u542F\u7528\u3002");
+        if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? "generate")) throw new Error("\u6240\u9009\u6A21\u578B\u4E0D\u652F\u6301\u6B64\u64CD\u4F5C\uFF0C\u8BF7\u660E\u786E\u9009\u62E9\u652F\u6301\u8BE5\u64CD\u4F5C\u7684\u6A21\u578B\u3002");
+        const { value: key } = await findKey();
+        if (!key) throw new Error(`\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5148\u8C03\u7528 onethingai_setup\uFF0C\u7136\u540E\u7531\u7528\u6237\u628A API Key \u7C98\u8D34\u5230 ${settings.path} \u7684 apiKey \u4E2D\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002`);
+        const { model, operation = "generate", ...input } = args;
+        const plugin = createOneThingAIPlugin({ fetchImpl });
+        await plugin.configure({ ...config, apiKey: key });
+        try {
+          const result = await plugin.execute(model, operation, input);
+          return redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]);
+        } catch (error) {
+          const safe = new Error("OneThingAI \u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u6A21\u578B\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
+          safe.code = error.code;
+          safe.status = error.status;
+          safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details), [key]) : void 0;
+          throw safe;
+        }
+      }
+    };
+  }
+
+  // src/server.js
+  var server = new Server({ name: "onethingai", version: "0.3.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var service = createService();
+  var ajv = new ajv_default({ strict: false, allErrors: false });
+  var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_DEFINITIONS }));
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    try {
+      const validate = validators.get(params.name);
+      if (!validate || !validate(params.arguments ?? {})) throw new Error("\u5DE5\u5177\u53C2\u6570\u65E0\u6548\uFF0C\u8BF7\u6839\u636E\u5DE5\u5177\u5B57\u6BB5\u91CD\u8BD5\u3002");
+      const result = await service.call(params.name, params.arguments ?? {});
+      return { content: [{ type: "text", text: JSON.stringify(result) }] };
+    } catch (error) {
+      return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status, debug: error.details }) }] };
+    }
+  });
+  server.connect(new StdioServerTransport()).catch(() => {
+    console.error("OneThingAI MCP server failed to start.");
+    process.exitCode = 1;
+  });
+})();

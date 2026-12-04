@@ -1,47 +1,218 @@
-import { mkdir, readFile, writeFile, rename, unlink, stat } from 'node:fs/promises';
+import { chmod, mkdir, readFile, writeFile, rename, unlink, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { validateConfig } from './config.js';
+import { DEFAULT_CONFIG, MODEL_SUMMARIES, validateConfig } from './config.js';
+
+export const CONFIG_FILE = 'config.json';
+const LEGACY_SETTINGS_FILE = 'settings.json';
+const LEGACY_KEY_FILE = 'api-key';
+const POSIX = process.platform !== 'win32';
+
+const CONFIG_NOTES = Object.freeze([
+  '这是 OneThingAI 图像插件的配置文件。改完保存即可，下次使用时自动生效，无需重启。',
+  'apiKey：在两个英文引号之间粘贴你的 OneThingAI API Key（只要密钥本身，不要加 Bearer）。不要把密钥发到聊天里。',
+  'defaultModel：没有指定模型时使用的模型，必须是 enabledModels 中的一个。',
+  'enabledModels：允许使用的模型。可选值见 availableModels（availableModels 仅供参考，修改它不起作用）。',
+  'developerMode：默认 false。改成 true（不加引号）后，出错时会显示脱敏的请求/响应详情。',
+  'preferForAllImages：改成 true 时，没有指定工具的图片请求默认交给本插件。',
+  'baseUrl、endpoints、requestTimeoutSeconds：OneThingAI 接口地址与超时，一般不需要修改。',
+]);
 
 export function dataDirectory(env = process.env) {
   return env.ONETHINGAI_CONFIG_DIR || join(homedir(), '.config', 'onethingai-plugin');
 }
+
+export class ConfigFileError extends Error {
+  constructor(message, path) { super(message); this.code = 'CONFIG_INVALID'; this.configPath = path; }
+}
+
+/**
+ * One user-editable file, config.json, holds the API key and every setting.
+ * Settings tools never return or accept the key; they rewrite the file around it.
+ */
 export class SettingsStore {
-  constructor(directory = dataDirectory()) { this.directory = directory; this.queue = Promise.resolve(); }
-  async read() {
-    try { return validateConfig(JSON.parse(await readFile(join(this.directory, 'settings.json'), 'utf8'))); }
-    catch (error) { if (error.code === 'ENOENT') return validateConfig(); throw new Error('无法读取有效的 OneThingAI 设置，请检查本机 settings.json。'); }
+  constructor(directory = dataDirectory()) {
+    this.directory = directory;
+    this.path = join(directory, CONFIG_FILE);
+    this.queue = Promise.resolve();
   }
+
+  /** Raw parsed file, or undefined when it does not exist. Throws ConfigFileError on bad JSON. */
+  async readRaw() {
+    let text;
+    try {
+      text = await readFile(this.path, 'utf8');
+    } catch (error) {
+      if (error.code === 'ENOENT') return undefined;
+      throw new ConfigFileError(`无法读取配置文件 ${this.path}，请检查文件权限。`, this.path);
+    }
+    if (POSIX) await tightenPermissions(this.path);
+    text = text.replace(/^﻿/, '');
+    try {
+      const raw = JSON.parse(text);
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new SyntaxError('not an object');
+      return raw;
+    } catch (error) {
+      // Never echo the parser message: newer engines quote file content, which may contain the key.
+      throw new ConfigFileError(`配置文件 ${this.path} 格式有误${describePosition(text, error)}。请检查英文引号、逗号和大括号是否成对。`, this.path);
+    }
+  }
+
+  /** Validated settings without the key. Missing file: legacy settings.json or defaults. */
+  async read() {
+    const raw = await this.readRaw() ?? await this.#legacySettings();
+    try { return validateConfig(raw); } catch (error) { throw new ConfigFileError(`配置文件 ${this.path} 中的设置有误：${error.message}`, this.path); }
+  }
+
+  /** Non-throwing status for the settings and setup tools. */
+  async inspect() {
+    const exists = await fileExists(this.path);
+    try { return { exists, config: await this.read() }; } catch (error) { return { exists, error: error.message }; }
+  }
+
+  /** Key from config.json, or undefined when empty or the file is missing. */
+  async readApiKey() {
+    const raw = await this.readRaw();
+    return normalizeKey(raw?.apiKey, `${this.path} 中的 apiKey`);
+  }
+
+  /** Creates config.json with every setting filled in and an empty apiKey. Never overwrites. */
+  ensure() {
+    return this.#serial(async () => {
+      if (await fileExists(this.path)) return { created: false, migrated: false };
+      const legacy = await this.#legacySettings();
+      let config;
+      try { config = validateConfig(legacy); } catch { config = validateConfig(); }
+      try { await this.#write(config, '', 'wx'); } catch (error) { if (error.code === 'EEXIST') return { created: false, migrated: false }; throw error; }
+      return { created: true, migrated: Object.keys(legacy).length > 0 };
+    });
+  }
+
   update(patch) {
-    const operation = this.queue.then(async () => {
+    return this.#serial(async () => {
       const allowed = ['defaultModel', 'enabledModels', 'developerMode', 'preferForAllImages'];
       if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、Dev Mode 和默认图片工具偏好。');
+      const raw = await this.readRaw();
       const config = validateConfig({ ...await this.read(), ...patch });
-      await writePrivateFile(join(this.directory, 'settings.json'), JSON.stringify(config, null, 2) + '\n');
+      await this.#write(config, typeof raw?.apiKey === 'string' ? raw.apiKey : '');
       return config;
     });
+  }
+
+  /** Used by scripts/setup-key.js: stores the key, keeping all other settings. */
+  setApiKey(value) {
+    return this.#serial(async () => {
+      const key = normalizeKey(value, 'API Key');
+      if (!key) throw new Error('API Key 不能为空');
+      const raw = await this.readRaw();
+      await this.#write(await this.read(), key);
+      return { created: !raw };
+    });
+  }
+
+  async #legacySettings() {
+    try {
+      const legacy = JSON.parse(await readFile(join(this.directory, LEGACY_SETTINGS_FILE), 'utf8'));
+      const picked = {};
+      for (const key of ['defaultModel', 'enabledModels', 'developerMode', 'preferForAllImages']) if (legacy?.[key] !== undefined) picked[key] = legacy[key];
+      return picked;
+    } catch { return {}; }
+  }
+
+  async #write(config, apiKey, flag) {
+    const document = {
+      _说明: CONFIG_NOTES,
+      apiKey,
+      defaultModel: config.defaultModel,
+      enabledModels: config.enabledModels,
+      availableModels: MODEL_SUMMARIES,
+      developerMode: config.developerMode,
+      preferForAllImages: config.preferForAllImages,
+      authorizationMethod: config.authorizationMethod,
+      baseUrl: config.baseUrl,
+      endpoints: config.endpoints,
+      requestTimeoutSeconds: config.requestTimeoutSeconds,
+    };
+    const content = JSON.stringify(document, null, 2) + '\n';
+    if (flag === 'wx') {
+      await mkdir(this.directory, { recursive: true, mode: 0o700 });
+      await writeFile(this.path, content, { mode: 0o600, flag: 'wx' });
+    } else {
+      await writePrivateFile(this.path, content);
+    }
+  }
+
+  #serial(task) {
+    const operation = this.queue.then(task);
     this.queue = operation.catch(() => {});
     return operation;
   }
 }
+
 export async function writePrivateFile(path, content) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temp = `${path}.${randomUUID()}.tmp`;
   try { await writeFile(temp, content, { mode: 0o600, flag: 'wx' }); await rename(temp, path); }
   finally { await unlink(temp).catch(error => { if (error.code !== 'ENOENT') throw error; }); }
 }
-export async function readApiKey({ env = process.env, directory = dataDirectory(env) } = {}) {
-  let value = env.ONETHINGAI_API_KEY;
-  if (!value) {
-    const path = env.ONETHINGAI_API_KEY_FILE || join(directory, 'api-key');
-    try {
-      const info = await stat(path);
-      if (process.platform !== 'win32' && (info.mode & 0o077)) throw new Error('密钥文件权限过宽，请设置为仅当前用户可读写 (chmod 600)。');
-      value = await readFile(path, 'utf8');
-    } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+
+/**
+ * Finds the API key. Order: ONETHINGAI_API_KEY, ONETHINGAI_API_KEY_FILE,
+ * apiKey in config.json, then the older api-key file. Returns { value, source }.
+ */
+export async function resolveApiKey({ env = process.env, directory = dataDirectory(env), store = new SettingsStore(directory) } = {}) {
+  if (env.ONETHINGAI_API_KEY) return { value: normalizeKey(env.ONETHINGAI_API_KEY, 'ONETHINGAI_API_KEY'), source: 'environment' };
+  if (env.ONETHINGAI_API_KEY_FILE) {
+    const value = await readKeyFile(env.ONETHINGAI_API_KEY_FILE);
+    if (value) return { value, source: 'keyFileEnvironment' };
   }
-  value = value.trim();
-  if (!value || /[\r\n]/.test(value) || /^Bearer\s/i.test(value)) throw new Error('请输入原始 API Key，不要包含 Bearer 前缀或换行。');
-  return value;
+  const fromConfig = await store.readApiKey();
+  if (fromConfig) return { value: fromConfig, source: 'configFile' };
+  const legacy = await readKeyFile(join(directory, LEGACY_KEY_FILE));
+  if (legacy) return { value: legacy, source: 'legacyKeyFile' };
+  return { value: undefined, source: undefined };
 }
+
+export async function readApiKey(options) {
+  return (await resolveApiKey(options)).value;
+}
+
+async function readKeyFile(path) {
+  try {
+    const info = await stat(path);
+    if (POSIX && (info.mode & 0o077)) throw new Error('密钥文件权限过宽，请设置为仅当前用户可读写 (chmod 600)。');
+    return normalizeKey(await readFile(path, 'utf8'), '密钥文件');
+  } catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
+}
+
+function normalizeKey(value, name) {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'string') throw new Error(`${name} 必须写在英文引号中`);
+  const key = value.trim().replace(/^Bearer\s+/i, '').trim();
+  if (!key) return undefined;
+  if (/[\s"']/.test(key)) throw new Error(`${name} 中含有空格、换行或引号，请只粘贴密钥本身。`);
+  return key;
+}
+
+async function fileExists(path) {
+  try { await stat(path); return true; } catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+}
+
+// A file saved by a text editor may come back group/world-readable; it holds the key.
+async function tightenPermissions(path) {
+  try { const info = await stat(path); if (info.mode & 0o077) await chmod(path, 0o600); } catch { /* best effort */ }
+}
+
+function describePosition(text, error) {
+  const message = String(error?.message ?? '');
+  const lineColumn = message.match(/line (\d+) column (\d+)/);
+  if (lineColumn) return `（第 ${lineColumn[1]} 行第 ${lineColumn[2]} 列附近）`;
+  const position = message.match(/position (\d+)/);
+  if (!position) return '';
+  const before = text.slice(0, Number(position[1]));
+  const line = before.split('\n').length;
+  return `（第 ${line} 行第 ${before.length - before.lastIndexOf('\n')} 列附近）`;
+}
+
+export { DEFAULT_CONFIG };

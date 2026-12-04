@@ -1,4 +1,4 @@
-import { CONFIG_SCHEMA, validateConfig } from './config.js';
+import { CONFIG_SCHEMA, resolveEndpoints, validateConfig } from './config.js';
 import { CredentialManager, MemoryCredentialStore } from './credentials.js';
 import { HttpExecutor } from './http.js';
 import { MODEL_MAP } from './models.js';
@@ -14,7 +14,7 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
     name: CONFIG_SCHEMA.title,
     description: CONFIG_SCHEMA.description,
     configSchema: CONFIG_SCHEMA,
-    getConfig: () => ({ ...config, enabledModels: [...config.enabledModels] }),
+    getConfig: () => ({ ...config, enabledModels: [...config.enabledModels], endpoints: { ...config.endpoints } }),
     async configure(nextConfig = {}) {
       const updated = validateConfig({ ...config, ...nextConfig });
       if (nextConfig.apiKey !== undefined) await credentials.setApiKey(nextConfig.apiKey);
@@ -33,9 +33,9 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
       if (!config.enabledModels.includes(modelId)) throw new Error(`模型未启用: ${modelId}`);
       const adapter = MODEL_MAP.get(modelId);
       if (!adapter) throw new Error(`不支持的模型: ${modelId}`);
-      const request = adapter.buildRequest(operation, input);
+      const request = adapter.buildRequest(operation, input, resolveEndpoints(config));
       const apiKey = await credentials.getApiKey();
-      return http.request(request, { apiKey, developerMode: config.developerMode, parse: request.parse });
+      return http.request(request, { apiKey, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
     },
   };
 }

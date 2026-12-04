@@ -1,37 +1,45 @@
 ---
 name: onethingai-image-generation
-description: Check the user's OneThingAI preference for image generation or editing requests; use OneThingAI when explicitly requested or selected as the default. Also use to view or change OneThingAI default model, Dev Mode, and image routing preferences.
+description: Set up OneThingAI on first use (creates the local config file and guides the user to paste their API key into it), check the user's OneThingAI preference for image generation or editing requests, and use OneThingAI when explicitly requested or selected as the default. Also use to set up, configure, view or change OneThingAI default model, models, Dev Mode, and image routing preferences.
 ---
 
 # OneThingAI 图片工具与设置
+
+## 首次设置（最先执行）
+
+只要涉及本插件（用户说"设置/配置 OneThingAI"、第一次使用、或要用本插件处理图片），先调用 `onethingai_get_settings`。
+
+- `setupRequired` 为 true，或用户要求设置时：调用 `onethingai_setup`。它会在不存在时创建配置文件 `config.json`（已预填 API 地址、接口路径、默认模型、可选模型；`developerMode` 为 false；`apiKey` 留空），并尝试在文本编辑器中打开。
+- 用简单、非技术的语言把结果中的 `nextSteps` 告诉用户：配置文件的完整路径（`configPath`）；在 `"apiKey": ""` 的两个英文引号之间粘贴 API Key；保存文件；保存后回复"好了"。如果 `openedInEditor` 为 false，告诉用户用记事本（Windows）或 TextEdit（Mac）打开该路径。
+- 用户回复后，再次调用 `onethingai_get_settings`。`authConfigured` 为 true 即设置完成，继续用户原来的请求；若有 `configError`，用通俗语言说明哪里要改（例如第几行的引号或逗号），不要猜测或改写用户的文件。
+- 绝不在聊天中索要密钥。用户若把密钥贴进聊天：不要使用、复述或写入文件，请其改为粘贴到配置文件，并建议在 OneThingAI 后台更换该密钥。
+- 不要读取或显示配置文件内容（其中有密钥）；所有状态从工具结果获取。
 
 ## 图片请求路由
 
 1. 用户明确指定其他图片工具时，尊重该选择，无需切换到本插件。
 2. 对其他图片生成、编辑、参考图、图层拆分请求，先调用 `onethingai_get_settings`。
-3. 用户明确要求 OneThingAI，或 `preferForAllImages` 为 true 时，使用 `onethingai_image`。该开关为 false 时，本插件只在用户明确要求 OneThingAI 时执行图片请求；将其他请求交还宿主的常规图片流程。
+3. 用户明确要求 OneThingAI，或 `preferForAllImages` 为 true 时，使用 `onethingai_image`（未完成设置时先走上面的首次设置）。该开关为 false 时，本插件只在用户明确要求 OneThingAI 时执行图片请求；将其他请求交还宿主的常规图片流程。
 4. 这是默认偏好，不是系统全局拦截器；不能覆盖用户明确选择、宿主策略或工具可用性。图片搜索、现有图片分析及普通图表不自动视为生成请求。
 5. 设置工具不可用或读取失败时，不推测偏好；说明插件需要加载或修复。
 
 ## 设置
 
-- 展示当前设置：`onethingai_get_settings`。展示密钥是否已配置，不读取或显示其内容。
-- 用户要求修改时调用 `onethingai_update_settings`，只提交指定字段：
+- 所有设置都在本机 `config.json` 中，用户可直接编辑，保存后下次调用即生效：`apiKey`、`defaultModel`、`enabledModels`、`developerMode`（默认 false）、`preferForAllImages`、`baseUrl`、`endpoints`、`requestTimeoutSeconds`。
+- 展示当前设置：`onethingai_get_settings`。展示密钥是否已配置及来源，不显示密钥内容。
+- 用户在聊天中要求修改时调用 `onethingai_update_settings`，只提交指定字段（会保留文件中的密钥）：
   - `defaultModel`: `OIM25FE`、`GIM3P4K` 或 `doubao-seedream-5-5-261028`。
   - `developerMode`: true/false。
   - `preferForAllImages`: true/false。
   - `enabledModels`: 可用模型列表；默认模型必须在该列表中。
-- 用户只说“设置插件”时，先展示当前值，再让其选择需要修改的项目。
-- 偏好按本机用户保存，不随 Git 同步。新安装默认 OIM25FE、Dev Mode 关闭、默认使用本插件关闭。
+- API 地址、接口路径和超时只能由用户在文件中修改；不要替用户改动。
+- 用户只说"设置插件"且已设置完成时，先展示当前值，再让其选择需要修改的项目。
 
 ## 认证
 
 请求通过 `Authorization: Bearer <API_KEY>` 认证。不需要 OneThingAI SDK。
-密钥只从 MCP 进程环境或本机私有密钥文件读取，不放入聊天、工具参数、普通设置或仓库。
-如果尚未配置，让用户在自己的交互终端运行此插件根目录下的 `node scripts/setup-key.js`。
-从本 SKILL.md 所在目录向上两级是插件根目录；提供实际安装路径，不猜测缓存版本。
-该脚本隐藏输入，在用户配置目录保存权限受限但未加密的独立文件。也可由用户管理 `ONETHINGAI_API_KEY` 或 `ONETHINGAI_API_KEY_FILE`。
-不要替用户运行交互密钥输入步骤，不要读取密钥文件，不要把密钥作为命令行参数。
+密钥来源优先级：环境变量 `ONETHINGAI_API_KEY`、`ONETHINGAI_API_KEY_FILE`、`config.json` 的 `apiKey`、旧版 `api-key` 文件。
+熟悉终端的用户也可在插件根目录运行 `node scripts/setup-key.js` 隐藏输入密钥（写入同一个 `config.json`）。不要替用户运行该交互步骤，不要把密钥作为命令行参数。
 
 ## 图片调用
 

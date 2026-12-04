@@ -33,8 +33,8 @@ test('settings survive restart, preserve partial changes, and reject credential 
   await assert.rejects(store.update({ apiKey: 'private-test-key' }));
   await assert.rejects(store.update({ enabledModels: ['OIM25FE'] }));
   assert.equal((await store.read()).defaultModel, 'GIM3P4K');
-  assert.equal((await readFile(join(directory, 'settings.json'), 'utf8')).includes('private-test-key'), false);
-  if (process.platform !== 'win32') assert.equal((await stat(join(directory, 'settings.json'))).mode & 0o777, 0o600);
+  assert.equal((await readFile(join(directory, 'config.json'), 'utf8')).includes('private-test-key'), false);
+  if (process.platform !== 'win32') assert.equal((await stat(join(directory, 'config.json'))).mode & 0o777, 0o600);
 });
 
 test('concurrent settings edits preserve independent preferences', async t => {
@@ -105,7 +105,8 @@ test('private key file and environment work without persisting a key in settings
   await writePrivateFile(path, 'local-test-key');
   assert.equal(await readApiKey({ env: {}, directory }), 'local-test-key');
   assert.equal(await readApiKey({ env: { ONETHINGAI_API_KEY: 'env-test-key' }, directory }), 'env-test-key');
-  await assert.rejects(readApiKey({ env: { ONETHINGAI_API_KEY: 'Bearer incorrect' }, directory }));
+  assert.equal(await readApiKey({ env: { ONETHINGAI_API_KEY: 'Bearer pasted-with-prefix' }, directory }), 'pasted-with-prefix');
+  await assert.rejects(readApiKey({ env: { ONETHINGAI_API_KEY: 'two\nlines' }, directory }));
   if (process.platform !== 'win32') {
     await chmod(path, 0o644);
     await assert.rejects(readApiKey({ env: {}, directory }), /权限/);

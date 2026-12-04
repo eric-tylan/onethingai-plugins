@@ -1,18 +1,20 @@
 import { createOneThingAIPlugin } from './plugin.js';
-import { MODEL_IDS, CONFIG_SCHEMA } from './config.js';
+import { MODEL_IDS, CONFIG_SCHEMA, resolveEndpoints } from './config.js';
 import { MODEL_MAP } from './models.js';
-import { SettingsStore, readApiKey } from './settings.js';
+import { SettingsStore, resolveApiKey } from './settings.js';
+import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
   enabledModels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: Object.values(MODEL_IDS) } },
-  developerMode: { type: 'boolean', description: '是否返回经过脱敏的请求和响应调试信息。' },
+  developerMode: { type: 'boolean', description: '是否返回经过脱敏的请求和响应调试信息。默认 false。' },
   preferForAllImages: { type: 'boolean', description: 'Skill 是否优先使用 OneThingAI 处理未指定工具的图片请求；不覆盖用户明确的工具选择。' },
 };
 export const TOOL_DEFINITIONS = [
-  { name: 'onethingai_get_settings', description: '读取 OneThingAI 默认模型、Dev Mode、图片工具偏好及是否已配置密钥；不返回密钥。图片请求路由前读取此工具。', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
-  { name: 'onethingai_update_settings', description: '按用户要求保存本机 OneThingAI 偏好。只修改提供的字段，不接受 API Key。', inputSchema: { type: 'object', properties: settingsProperties, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'onethingai_setup', description: '首次使用或用户要求设置/配置 OneThingAI 时调用。若本机配置文件 config.json 不存在则创建（已预填 API 地址、接口、默认模型、可选模型，developerMode 为 false，apiKey 留空），并尝试用文本编辑器打开，让用户自己把 API Key 粘贴进文件。不会覆盖已有文件，不接受也不返回密钥。', inputSchema: { type: 'object', properties: { openFile: { type: 'boolean', default: true, description: '是否在本机文本编辑器中打开配置文件。' } }, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
+  { name: 'onethingai_get_settings', description: '读取 OneThingAI 默认模型、Dev Mode、图片工具偏好、配置文件位置及是否已配置密钥；不返回密钥。setupRequired 为 true 时先调用 onethingai_setup。图片请求路由前读取此工具。', inputSchema: { type: 'object', properties: {}, additionalProperties: false }, annotations: { readOnlyHint: true, openWorldHint: false } },
+  { name: 'onethingai_update_settings', description: '按用户要求保存本机 OneThingAI 偏好到 config.json。只修改提供的字段，保留文件中的密钥，不接受 API Key。', inputSchema: { type: 'object', properties: settingsProperties, additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } },
   { name: 'onethingai_image', description: '通过 OneThingAI 生成或编辑图片。省略 model 时使用默认模型。会消耗 OneThingAI API 额度。调用前检查用户工具偏好。', inputSchema: {
     type: 'object', properties: {
       model: settingsProperties.defaultModel,
@@ -27,12 +29,66 @@ export const TOOL_DEFINITIONS = [
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
 ];
 
-export function createService({ settings = new SettingsStore(), getKey = readApiKey, fetchImpl } = {}) {
+const KEY_SOURCES = {
+  environment: '环境变量 ONETHINGAI_API_KEY',
+  keyFileEnvironment: '环境变量 ONETHINGAI_API_KEY_FILE 指向的文件',
+  configFile: '配置文件 config.json 的 apiKey',
+  legacyKeyFile: '旧版密钥文件 api-key',
+};
+
+export function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor } = {}) {
+  const findKey = async () => {
+    const found = getKey ? await getKey() : await resolveApiKey({ directory: settings.directory, store: settings });
+    return typeof found === 'string' || found === undefined ? { value: found, source: found ? 'custom' : undefined } : found;
+  };
+
+  async function status() {
+    const { exists, config, error } = await settings.inspect();
+    let auth = {};
+    let keyError;
+    try { auth = await findKey(); } catch (e) { keyError = e.message; }
+    const configError = error ?? keyError;
+    const authConfigured = Boolean(auth.value);
+    return { exists, config, configError, authConfigured, authSource: auth.source, setupRequired: Boolean(configError) || !authConfigured };
+  }
+
+  function nextSteps({ exists, configError, authConfigured, opened }) {
+    const path = settings.path;
+    if (configError) return `配置文件需要修正：${configError} 请用文本编辑器打开 ${path} 改正后保存。`;
+    if (authConfigured) return `设置已完成，可以直接使用。其他选项（默认模型、可选模型、developerMode 等）都在 ${path} 中，可随时修改。`;
+    return [
+      opened ? `已在文本编辑器中打开配置文件：${path}` : `请用文本编辑器（如记事本或 TextEdit）打开配置文件：${path}`,
+      '找到 "apiKey": ""，把你的 OneThingAI API Key 粘贴到两个英文引号之间，然后保存。',
+      '不要把密钥发到聊天里。其他设置已预先填好；developerMode 默认 false，需要时可改为 true。',
+      exists ? '' : '（文件刚刚创建。）',
+      '保存后告诉我“好了”，我会检查配置是否生效。',
+    ].filter(Boolean).join('\n');
+  }
+
   return {
     async call(name, args = {}) {
+      if (name === 'onethingai_setup') {
+        const { created, migrated } = await settings.ensure();
+        const state = await status();
+        let opened = false;
+        if (args.openFile !== false && (state.setupRequired)) opened = await openFile(settings.path).catch(() => false);
+        return {
+          configPath: settings.path, created, migratedFromOldSettings: migrated, openedInEditor: opened,
+          authConfigured: state.authConfigured, authSource: state.authSource && KEY_SOURCES[state.authSource],
+          setupRequired: state.setupRequired, configError: state.configError,
+          nextSteps: nextSteps({ ...state, exists: !created, opened }),
+        };
+      }
       if (name === 'onethingai_get_settings') {
-        const config = await settings.read();
-        return { ...config, authConfigured: Boolean(await getKey()), authentication: 'Authorization: Bearer <API_KEY>', settingsSchema: CONFIG_SCHEMA,
+        const state = await status();
+        const base = {
+          configPath: settings.path, configFileExists: state.exists, setupRequired: state.setupRequired,
+          authConfigured: state.authConfigured, authSource: state.authSource && KEY_SOURCES[state.authSource],
+          authentication: 'Authorization: Bearer <API_KEY>',
+        };
+        if (state.setupRequired) base.nextSteps = state.exists || state.configError ? nextSteps(state) : '尚未设置。请调用 onethingai_setup 创建配置文件，并引导用户把 API Key 粘贴进文件。';
+        if (!state.config) return { ...base, configError: state.configError };
+        return { ...state.config, ...base, configError: state.configError, resolvedEndpoints: resolveEndpoints(state.config), settingsSchema: CONFIG_SCHEMA,
           routingNote: '这是 Skill 的默认偏好，不是强制全局路由；始终尊重用户明确指定的其他工具。' };
       }
       if (name === 'onethingai_update_settings') return settings.update(args);
@@ -41,8 +97,8 @@ export function createService({ settings = new SettingsStore(), getKey = readApi
       const selectedModel = args.model ?? config.defaultModel;
       if (!config.enabledModels.includes(selectedModel)) throw new Error('所选模型未启用。');
       if (!Object.hasOwn(MODEL_MAP.get(selectedModel).operations, args.operation ?? 'generate')) throw new Error('所选模型不支持此操作，请明确选择支持该操作的模型。');
-      const key = await getKey();
-      if (!key) throw new Error('尚未配置 OneThingAI API Key。请在本机终端运行插件 scripts/setup-key.js，或向 MCP 进程提供 ONETHINGAI_API_KEY。不要把密钥粘贴到聊天中。');
+      const { value: key } = await findKey();
+      if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
       const { model, operation = 'generate', ...input } = args;
       const plugin = createOneThingAIPlugin({ fetchImpl });
       await plugin.configure({ ...config, apiKey: key });

@@ -26,34 +26,44 @@ codex plugin marketplace upgrade personal-onethingai
 codex plugin add onethingai-image-generation@personal-onethingai
 ```
 
-## Preferences
+## First-time setup
 
-Ask Codex to “show OneThingAI settings”, “set the OneThingAI default model to GIM3P4K”, “enable OneThingAI Dev Mode”, or “use OneThingAI by default for image requests”. The plugin provides `onethingai_get_settings` and `onethingai_update_settings`. These are conversational settings tools, not a native Codex settings panel.
+No terminal is needed. After installing, open a new chat and say "set up OneThingAI" (or just ask for an image with OneThingAI). The plugin then:
 
-| Setting | Default | Behavior |
+1. Creates `~/.config/onethingai-plugin/config.json` if it does not exist. Every setting is already filled in; only `apiKey` is empty.
+2. Opens the file in the computer's text editor (TextEdit on macOS, Notepad on Windows, the default editor on Linux).
+3. Asks the user to paste their API key between the quotes of `"apiKey": ""`, save, and reply "done". It then checks the file and continues.
+
+The key never goes through the chat. If the file has a typo, the plugin reports the line and column without showing the file's contents. An existing file is never overwritten.
+
+## Config file
+
+`config.json` is the single place for the key and all settings. Edits take effect on the next call; no restart is needed.
+
+| Field | Default | Meaning |
 | --- | --- | --- |
-| Default model | OIM25FE | Used when a request does not explicitly select a model. |
-| Enabled models | All three | The default must remain enabled. |
-| Dev Mode | Off | On returns redacted request/response diagnostics. |
-| Prefer OneThingAI for image requests | Off | On tells the skill to prefer this plugin for unspecified image-generation/editing requests. Explicit tool choices and host policies still take precedence. |
+| `apiKey` | `""` | OneThingAI API key, without `Bearer`. |
+| `defaultModel` | `OIM25FE` | Used when a request does not name a model. Must be in `enabledModels`. |
+| `enabledModels` | all three | Selectable models: `OIM25FE`, `GIM3P4K`, `doubao-seedream-5-5-261028`. |
+| `availableModels` | | Reference list of supported models; editing it has no effect. |
+| `developerMode` | `false` | Set to `true` to get redacted request/response diagnostics. |
+| `preferForAllImages` | `false` | `true` tells the skill to prefer this plugin for image requests that name no tool. |
+| `authorizationMethod` | `bearer` | Only Bearer is supported. |
+| `baseUrl` | `https://api-model.onethingai.com` | API address. Must be HTTPS. |
+| `endpoints` | see below | Paths joined to `baseUrl`, or full HTTPS URLs. |
+| `requestTimeoutSeconds` | `120` | 5 to 600. |
 
-Preferences are saved per machine in `~/.config/onethingai-plugin/settings.json`, outside the versioned plugin cache. `ONETHINGAI_CONFIG_DIR` overrides that directory. Preferences and credentials are not synced through Git. This skill preference is not a global client switch and cannot forcibly override other tools or higher-priority instructions.
+The `_说明` field holds editing notes in Chinese and is ignored. `ONETHINGAI_CONFIG_DIR` overrides the folder. The file is **not encrypted**; on macOS/Linux it is created with mode 600 in a mode-700 folder, and if an editor loosens its permissions the plugin restores 600 on the next read. On Windows, make sure the user folder's ACL restricts access. Nothing in this folder is synced through Git, and plugin updates do not touch it.
 
-## Configure authentication
+Settings can also be changed in chat ("set the OneThingAI default model to GIM3P4K", "enable OneThingAI Dev Mode") through `onethingai_update_settings`, which keeps the key in the file and never accepts one. API address, endpoints and timeout are edited only in the file.
 
-All OneThingAI API requests use `Authorization: Bearer <API_KEY>`. No OneThingAI SDK is required. From the plugin directory, run this command yourself in an interactive terminal:
+### Other ways to provide the key
 
-```sh
-node scripts/setup-key.js
-```
-
-The helper hides input and saves a separate `api-key` file under the per-user directory above. This file is **not encrypted**; on macOS/Linux it is created with mode 600 in a mode-700 directory. On Windows, ensure the user-directory ACL restricts access appropriately. The helper never accepts the key as a command-line argument. Do not paste keys into chat, tools, ordinary settings, source files, or Git.
-
-Alternatively, supply `ONETHINGAI_API_KEY` or `ONETHINGAI_API_KEY_FILE` to the MCP server's environment. A variable exported in a terminal is not automatically inherited by an already-running desktop app. Environment credentials take priority over the key file. `onethingai_get_settings` reports only whether a credential is configured. A local file is reread for each request, so replacing it does not require reinstalling the plugin.
+The key is looked up in this order: `ONETHINGAI_API_KEY`, the file named by `ONETHINGAI_API_KEY_FILE`, `apiKey` in `config.json`, then the older `api-key` file from 0.2.0. A variable exported in a terminal is not inherited by an already-running desktop app. Terminal users can also run `node scripts/setup-key.js` from the plugin folder; it hides input and writes the key into `config.json`. A 0.2.0 `settings.json` is carried into `config.json` on first setup.
 
 ## Image tool
 
-`onethingai_image` accepts a prompt, optional model and operation, and model-specific options. It sends requests to these endpoints:
+`onethingai_image` accepts a prompt, optional model and operation, and model-specific options. With the default `baseUrl` and `endpoints` it sends requests to:
 
 | Model | Operation | Endpoint |
 | --- | --- | --- |
@@ -74,7 +84,7 @@ npm run build
 npm test
 ```
 
-Tests cover mocked endpoint/header behavior, default and explicit model selection, secret isolation, Dev Mode redaction, settings persistence, and an MCP client starting the packaged server, discovering tools and changing settings without credentials.
+Tests cover first-time setup and the config file (creation, key pasting, custom endpoints, Dev Mode from the file, broken-file reporting, migration), mocked endpoint/header behavior, default and explicit model selection, secret isolation, Dev Mode redaction, settings persistence, and an MCP client starting the packaged server, discovering tools and changing settings without credentials.
 
 Source layout:
 

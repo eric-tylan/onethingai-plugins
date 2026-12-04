@@ -4,40 +4,90 @@ export const MODEL_IDS = Object.freeze({
   SEEDREAM_55: 'doubao-seedream-5-5-261028',
 });
 
+// Shown in config.json for reference; the file's enabledModels must use these IDs.
+export const MODEL_SUMMARIES = Object.freeze({
+  [MODEL_IDS.OIM25FE]: '文本生成图像、图像编辑',
+  [MODEL_IDS.GIM3P4K]: '文本生成图像、单图编辑、多图融合',
+  [MODEL_IDS.SEEDREAM_55]: 'Seedream 5.5（豆包）：文本生成、参考图生成、透明背景、图层拆分、文字识别',
+});
+
+export const DEFAULT_ENDPOINTS = Object.freeze({
+  imageGenerations: '/v2/openai/images/generations',
+  imageEdits: '/v2/openai/images/edits',
+  seedreamGenerations: '/api/v3/images/generations',
+});
+
 export const DEFAULT_CONFIG = Object.freeze({
-  authorizationMethod: 'bearer',
   defaultModel: MODEL_IDS.OIM25FE,
-  preferForAllImages: false,
-  enabledModels: [MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55],
+  enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
   developerMode: false,
+  preferForAllImages: false,
+  authorizationMethod: 'bearer',
+  baseUrl: 'https://api-model.onethingai.com',
+  endpoints: DEFAULT_ENDPOINTS,
+  requestTimeoutSeconds: 120,
 });
 
 const ALL_MODELS = new Set(Object.values(MODEL_IDS));
+const MODEL_LIST = Object.values(MODEL_IDS).join('、');
 
 export function validateConfig(input = {}) {
   const config = {};
   for (const key of Object.keys(DEFAULT_CONFIG)) config[key] = input[key] ?? DEFAULT_CONFIG[key];
-  if (config.authorizationMethod !== 'bearer') throw new Error('当前仅支持 Bearer Token 授权方式');
-  if (!Array.isArray(config.enabledModels) || !config.enabledModels.length || !config.enabledModels.every((model) => ALL_MODELS.has(model))) {
-    throw new Error('至少启用一个有效模型');
-  }
+  if (config.authorizationMethod !== 'bearer') throw new Error('authorizationMethod 目前只能是 "bearer"');
+  if (!Array.isArray(config.enabledModels) || !config.enabledModels.length) throw new Error(`enabledModels 至少要启用一个模型，可选值：${MODEL_LIST}`);
+  const unknown = config.enabledModels.filter((model) => !ALL_MODELS.has(model));
+  if (unknown.length) throw new Error(`enabledModels 中有不支持的模型：${unknown.join('、')}。可选值：${MODEL_LIST}`);
   config.enabledModels = [...new Set(config.enabledModels)];
-  if (!config.enabledModels.includes(config.defaultModel)) throw new Error('默认模型必须是已启用的模型');
+  if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel（${config.defaultModel}）必须是 enabledModels 中的一个`);
   for (const key of ['developerMode', 'preferForAllImages']) {
-    if (typeof config[key] !== 'boolean') throw new Error(`${key} 必须为布尔值`);
+    if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }
+  config.baseUrl = requireHttpsUrl(config.baseUrl, 'baseUrl');
+  if (!config.endpoints || typeof config.endpoints !== 'object' || Array.isArray(config.endpoints)) throw new Error('endpoints 必须是一个对象');
+  const endpoints = {};
+  for (const key of Object.keys(DEFAULT_ENDPOINTS)) {
+    const value = config.endpoints[key] ?? DEFAULT_ENDPOINTS[key];
+    if (typeof value !== 'string' || !value.trim()) throw new Error(`endpoints.${key} 不能为空`);
+    endpoints[key] = value.trim();
+    joinUrl(config.baseUrl, endpoints[key], `endpoints.${key}`);
+  }
+  config.endpoints = endpoints;
+  const timeout = config.requestTimeoutSeconds;
+  if (typeof timeout !== 'number' || !Number.isFinite(timeout) || timeout < 5 || timeout > 600) throw new Error('requestTimeoutSeconds 必须是 5 到 600 之间的数字');
   return config;
+}
+
+/** Full HTTPS URLs for each endpoint, from baseUrl plus a path (or an absolute URL). */
+export function resolveEndpoints(config) {
+  const result = {};
+  for (const [key, value] of Object.entries(config.endpoints)) result[key] = joinUrl(config.baseUrl, value, `endpoints.${key}`);
+  return result;
+}
+
+function joinUrl(baseUrl, value, name) {
+  const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `${baseUrl.replace(/\/+$/, '')}/${value.replace(/^\/+/, '')}`;
+  return requireHttpsUrl(url, name);
+}
+
+function requireHttpsUrl(value, name) {
+  let parsed;
+  try { parsed = new URL(String(value).trim()); } catch { throw new Error(`${name} 不是有效的网址`); }
+  if (parsed.protocol !== 'https:') throw new Error(`${name} 必须以 https:// 开头`);
+  return String(value).trim().replace(/\/+$/, '');
 }
 
 export const CONFIG_SCHEMA = Object.freeze({
   title: 'OneThingAI 图像生成',
   description: '集成 OneThingAI 提供的多种图像生成模型，支持文本生成图像、图像编辑、多参考图生成、透明背景、图层拆分及文字识别等功能。',
   fields: [
-    { key: 'authorizationMethod', label: '授权方式', type: 'select', options: [{ value: 'bearer', label: 'Bearer Token' }] },
-    { key: 'apiKey', label: 'API 密钥', type: 'secret', description: '通过运行环境或本机私有密钥文件提供，不进入普通设置或聊天参数。' },
+    { key: 'apiKey', label: 'API 密钥', type: 'secret', description: '写在本机配置文件 config.json 的 apiKey 字段（或由运行环境提供），不进入聊天或工具参数。' },
     { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },
+    { key: 'enabledModels', label: '可选模型', type: 'checkbox-group' },
+    { key: 'developerMode', label: '开发者模式', type: 'boolean', description: '默认关闭。开启后显示经过脱敏的请求和响应详情。' },
     { key: 'preferForAllImages', label: '默认使用 OneThingAI 处理图片请求', type: 'boolean', description: 'Skill 优先使用本插件；尊重用户明确指定的其他工具。' },
-    { key: 'enabledModels', label: '模型选择', type: 'checkbox-group' },
-    { key: 'developerMode', label: '开发者模式', type: 'boolean', description: '显示经过脱敏的请求和响应详情。' },
+    { key: 'baseUrl', label: 'API 地址', type: 'string' },
+    { key: 'endpoints', label: '接口路径', type: 'object' },
+    { key: 'requestTimeoutSeconds', label: '请求超时（秒）', type: 'number' },
   ],
 });

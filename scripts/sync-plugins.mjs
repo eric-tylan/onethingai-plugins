@@ -93,6 +93,39 @@ if (workbuddyRepo) {
       '<path d="M14 34l8-7 6 5 4-3 6 5" fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>' +
       '<path d="M34 38l18 10-18 10z" fill="#fff"/></svg>\n')],
   ]);
+  // Windows launcher for WorkBuddy's custom connector: finds node.exe even when "node" is not on the PATH
+  // that WorkBuddy hands to connectors (a GUI app often misses PATH changes, nvm/Volta/scoop installs, etc.).
+  // ONETHINGAI_NODE (a full path to node.exe, e.g. set in the connector's env) wins over everything else.
+  files.set(join('onethingai-media', 'start.cmd'), Buffer.from([
+    '@echo off',
+    'rem Starts the OneThingAI MCP server. Finds node.exe even when "node" is not on PATH.',
+    'rem Set ONETHINGAI_NODE to the full path of node.exe to choose one yourself.',
+    'setlocal',
+    'set "SERVER=%~dp0dist\\server.cjs"',
+    'set "FOUND="',
+    'if defined ONETHINGAI_NODE if exist "%ONETHINGAI_NODE%" set "FOUND=%ONETHINGAI_NODE%"',
+    'if not defined FOUND for %%N in (node.exe) do set "FOUND=%%~$PATH:N"',
+    'call :try "%ProgramFiles%\\nodejs\\node.exe"',
+    'call :try "%ProgramFiles(x86)%\\nodejs\\node.exe"',
+    'call :try "%LOCALAPPDATA%\\Programs\\nodejs\\node.exe"',
+    'if defined NVM_SYMLINK call :try "%NVM_SYMLINK%\\node.exe"',
+    'call :try "%ProgramFiles%\\nvm\\nodejs\\node.exe"',
+    'call :try "%LOCALAPPDATA%\\Volta\\bin\\node.exe"',
+    'call :try "%ProgramFiles%\\Volta\\node.exe"',
+    'call :try "%USERPROFILE%\\scoop\\apps\\nodejs-lts\\current\\node.exe"',
+    'call :try "%USERPROFILE%\\scoop\\apps\\nodejs\\current\\node.exe"',
+    'call :try "%ChocolateyInstall%\\bin\\node.exe"',
+    'if not defined FOUND goto missing',
+    '"%FOUND%" "%SERVER%"',
+    'exit /b',
+    ':missing',
+    '>&2 echo [onethingai] node.exe not found. Install Node.js 20+ from https://nodejs.org, or set ONETHINGAI_NODE to the full path of node.exe.',
+    'exit /b 1',
+    ':try',
+    'if not defined FOUND if exist "%~1" set "FOUND=%~1"',
+    'exit /b 0',
+    '',
+  ].join('\r\n')));
   files.set(join('skills', 'onethingai-media-generation.zip'), skillZip());
   files.set('VERSION', Buffer.from(pkg.version + '\n'));
   // Files of the WorkBuddy repo this script does not own (README, marketplace, .git) are left alone.

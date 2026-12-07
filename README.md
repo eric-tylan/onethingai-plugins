@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.0**
+**当前版本：0.9.1**
 
 在 Codex 桌面应用里，用一句话就能通过 OneThingAI 生成图片、修改图片、生成视频。图片会直接显示在对话中，视频点击链接即可观看。
 
@@ -188,6 +188,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.1 | 可作为 WorkBuddy / CodeBuddy 插件安装 |
 | 0.9.0 | 可作为 DeepSeek Harness 插件直接安装（添加插件里填仓库地址） |
 | 0.8.1 | 新增 DeepSeek Harness（dsh）使用说明；技能说明兼容带前缀的工具名 |
 | 0.8.0 | 新增图片模型 OIM25SBT、OIM2、GIM3P、GIM31F、GIM31F2K、GIM31F4K；新增视频模型 Seedance 2.0、2.0 Mini、2.5、MiniMax-H3、通义万相 Wan 3.0；新模型会自动启用 |
@@ -205,6 +206,10 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 ## 在 DeepSeek Harness（dsh）中使用
 
 本仓库也是一个 dsh 插件。在 dsh 的 **添加插件** 里填 `git+ssh://git@github.com/eric-tylan/onethingai-plugins.git`（或本机克隆的文件夹路径）即可安装，配置和 API Key 与 Codex 共用。详细步骤和备用的手动配置方法见 [docs/deepseek-harness.md](docs/deepseek-harness.md)。
+
+## 在 WorkBuddy（CodeBuddy）中使用
+
+本仓库也是一个 WorkBuddy 插件市场。在 WorkBuddy 里输入 `/plugin marketplace add eric-tylan/onethingai-plugins`，再 `/plugin install onethingai-image-generation@personal-onethingai` 即可安装，配置和 API Key 与 Codex 共用。详细步骤见 [docs/workbuddy.md](docs/workbuddy.md)。
 
 ---
 

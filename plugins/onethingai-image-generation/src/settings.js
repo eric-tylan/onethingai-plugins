@@ -2,14 +2,17 @@ import { chmod, mkdir, readFile, writeFile, rename, unlink, stat } from 'node:fs
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { DEFAULT_CONFIG, MODEL_SUMMARIES, validateConfig } from './config.js';
+import { DEFAULT_CONFIG, DEFAULT_ENDPOINTS, MODEL_SUMMARIES, validateConfig } from './config.js';
+import { VIDEO_MODEL_SUMMARIES } from './video.js';
 import { defaultFolders } from './folders.js';
 
 export const CONFIG_FILE = 'config.json';
 const LEGACY_SETTINGS_FILE = 'settings.json';
 const LEGACY_KEY_FILE = 'api-key';
 const POSIX = process.platform !== 'win32';
-const SETTING_KEYS = ['showImages', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode'];
+const SETTING_KEYS = ['showImages', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode', 'enabledVideoModels', 'videoWaitSeconds'];
+// True when an older file lacks fields or endpoints this version adds.
+const needsUpgrade = (raw) => SETTING_KEYS.some(key => !(key in raw)) || (raw.endpoints && typeof raw.endpoints === 'object' && Object.keys(DEFAULT_ENDPOINTS).some(key => !(key in raw.endpoints)));
 
 const CONFIG_NOTES = Object.freeze([
   '这是 OneThingAI 图像插件的配置文件。改完保存即可，下次使用时自动生效，无需重启。',
@@ -17,7 +20,9 @@ const CONFIG_NOTES = Object.freeze([
   'defaultModel：没有指定模型时使用的模型，必须是 enabledModels 中的一个。',
   'enabledModels：允许使用的模型。可选值见 availableModels（availableModels 仅供参考，修改它不起作用）。',
   'showImages：默认 true，生成的图片直接显示在对话中；改成 false 则只给图片链接。',
-  'saveToFolder：默认 false。改成 true 后，图片（以后也包括视频）永久保存到 saveFolder；为 false 时只临时放在 tempFolder 以便显示，24 小时后自动删除。',
+  'saveToFolder：默认 false。改成 true 后，图片和视频永久保存到 saveFolder；为 false 时只临时放在 tempFolder，24 小时后自动删除。',
+  'enabledVideoModels：允许使用的视频模型，可选值见 availableVideoModels；改成 [] 表示关闭视频生成。',
+  'videoWaitSeconds：生成视频时最多等待多少秒（0–280，默认 240）；超时后可以稍后继续查询，任务不会丢失。',
   'saveFolder / tempFolder：永久保存和临时存放的文件夹，已按本机系统填好默认值，可改成其他完整路径。路径最好只用英文、不含空格，否则桌面应用可能无法显示图片。',
   'developerMode：默认 false。改成 true（不加引号）后，每次调用后都会打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。',
   'preferForAllImages：改成 true 时，没有指定工具的图片请求默认交给本插件。',
@@ -74,7 +79,7 @@ export class SettingsStore {
   addMissingFields() {
     return this.#serial(async () => {
       const raw = await this.readRaw().catch(() => undefined);
-      if (!raw || !SETTING_KEYS.some(key => !(key in raw))) return;
+      if (!raw || !needsUpgrade(raw)) return;
       let config;
       try { config = validateConfig(raw); } catch { return; }
       await this.#write(config, typeof raw.apiKey === 'string' ? raw.apiKey : '');
@@ -144,6 +149,9 @@ export class SettingsStore {
       defaultModel: config.defaultModel,
       enabledModels: config.enabledModels,
       availableModels: MODEL_SUMMARIES,
+      enabledVideoModels: config.enabledVideoModels,
+      availableVideoModels: VIDEO_MODEL_SUMMARIES,
+      videoWaitSeconds: config.videoWaitSeconds,
       showImages: config.showImages,
       saveToFolder: config.saveToFolder,
       saveFolder: config.saveFolder || folders.saveFolder,

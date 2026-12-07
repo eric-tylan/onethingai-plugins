@@ -44,7 +44,8 @@ export class HttpExecutor {
       error.code = 'UPSTREAM_ERROR'; error.status = response.status; error.details = developerMode ? debug : undefined;
       throw error;
     }
-    const result = parse ? parse(parsed) : parsed;
+    let result;
+    try { result = parse ? parse(parsed) : parsed; } catch (error) { if (developerMode && !error.details) error.details = debug; throw error; }
     return { result, debug };
   }
 }

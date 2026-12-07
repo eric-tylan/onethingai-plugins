@@ -59,3 +59,47 @@ function sniff(bytes) {
   if (bytes.length >= 6 && bytes.toString('ascii', 0, 3) === 'GIF') return 'image/gif';
   return undefined;
 }
+
+export const MAX_INPUT_MEDIA_BYTES = 50 * 1024 * 1024;
+
+/**
+ * For video tasks: links (https, asset://) and data URLs pass through; local files and
+ * file:// links are read, checked by content and turned into { dataUrl, debug }.
+ * kind is 'image', 'video' or 'audio'.
+ */
+export async function loadMediaForVideo(value, kind, { fetchImpl, home = homedir() } = {}) {
+  if (typeof value === 'string' && /^(https:\/\/|asset:\/\/|data:)/i.test(value.trim())) return value.trim();
+  if (kind === 'image') {
+    const image = await loadImageInput(value, { fetchImpl, home, maxBytes: 30 * 1024 * 1024 });
+    return { dataUrl: `data:${image.contentType};base64,${image.data.toString('base64')}`, debug: { mediaType: image.contentType, bytes: image.size, content: '[image bytes omitted]', source: image.source } };
+  }
+  if (typeof value !== 'string' || !value.trim()) throw new Error(`${kind === 'video' ? '视频' : '音频'}参数必须是本机文件路径、file:// 链接、https:// 链接、asset://素材ID 或 data URL`);
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value.trim()) && !/^file:\/\//i.test(value.trim())) throw new Error(`${kind === 'video' ? '视频' : '音频'}链接只支持 https://、asset:// 或 file://`);
+  const path = toLocalPath(value.trim(), home);
+  let info;
+  try { info = await stat(path); } catch { throw new Error(`找不到文件：${path}`); }
+  if (!info.isFile()) throw new Error(`不是文件：${path}`);
+  if (info.size > MAX_INPUT_MEDIA_BYTES) throw new Error(`${kind === 'video' ? '视频' : '音频'}文件超过 50 MB，请改用 https 链接或素材库 asset://`);
+  const bytes = await readFile(path);
+  const mediaType = kind === 'video' ? sniffVideo(bytes) : sniffAudio(bytes);
+  if (!mediaType) throw new Error(kind === 'video' ? `不是支持的视频格式（MP4、MOV、WebM、AVI）：${path}` : `不是支持的音频格式（MP3、WAV、M4A、AAC、OGG、FLAC）：${path}`);
+  return { dataUrl: `data:${mediaType};base64,${bytes.toString('base64')}`, debug: { mediaType, bytes: bytes.length, content: '[media bytes omitted]', source: path } };
+}
+
+function sniffVideo(bytes) {
+  if (bytes.length >= 12 && bytes.toString('ascii', 4, 8) === 'ftyp') return bytes.toString('ascii', 8, 10) === 'qt' ? 'video/quicktime' : 'video/mp4';
+  if (bytes.length >= 4 && bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) return 'video/webm';
+  if (bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 11) === 'AVI') return 'video/x-msvideo';
+  return undefined;
+}
+
+function sniffAudio(bytes) {
+  if (bytes.length >= 3 && bytes.toString('ascii', 0, 3) === 'ID3') return 'audio/mpeg';
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xf6) === 0xf0) return 'audio/aac';
+  if (bytes.length >= 2 && bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0) return 'audio/mpeg';
+  if (bytes.length >= 12 && bytes.toString('ascii', 0, 4) === 'RIFF' && bytes.toString('ascii', 8, 12) === 'WAVE') return 'audio/wav';
+  if (bytes.length >= 12 && bytes.toString('ascii', 4, 8) === 'ftyp') return 'audio/mp4';
+  if (bytes.length >= 4 && bytes.toString('ascii', 0, 4) === 'OggS') return 'audio/ogg';
+  if (bytes.length >= 4 && bytes.toString('ascii', 0, 4) === 'fLaC') return 'audio/flac';
+  return undefined;
+}

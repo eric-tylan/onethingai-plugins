@@ -1,4 +1,5 @@
 import { isAcceptableFolder } from './folders.js';
+import { VIDEO_MODEL_IDS } from './video.js';
 
 export const MODEL_IDS = Object.freeze({
   OIM25FE: 'OIM25FE',
@@ -17,11 +18,14 @@ export const DEFAULT_ENDPOINTS = Object.freeze({
   imageGenerations: '/v2/openai/images/generations',
   imageEdits: '/v2/openai/images/edits',
   seedreamGenerations: '/api/v3/images/generations',
+  videoTasks: '/api/v3/contents/generations/tasks',
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
   defaultModel: MODEL_IDS.OIM25FE,
   enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
+  enabledVideoModels: Object.freeze([VIDEO_MODEL_IDS.SEEDANCE_20_FAST]),
+  videoWaitSeconds: 240,
   showImages: true,
   saveToFolder: false,
   saveFolder: '',
@@ -48,6 +52,12 @@ export function validateConfig(input = {}) {
   if (unknown.length) throw new Error(`enabledModels 中有不支持的模型：${unknown.join('、')}。可选值：${MODEL_LIST}`);
   config.enabledModels = [...new Set(config.enabledModels)];
   if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel（${config.defaultModel}）必须是 enabledModels 中的一个`);
+  if (!Array.isArray(config.enabledVideoModels)) throw new Error(`enabledVideoModels 必须是列表（可以是空列表 [] 表示关闭视频），可选值：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
+  const unknownVideo = config.enabledVideoModels.filter((model) => !Object.values(VIDEO_MODEL_IDS).includes(model));
+  if (unknownVideo.length) throw new Error(`enabledVideoModels 中有不支持的模型：${unknownVideo.join('、')}。可选值：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
+  config.enabledVideoModels = [...new Set(config.enabledVideoModels)];
+  const wait = config.videoWaitSeconds;
+  if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error('videoWaitSeconds 必须是 0 到 280 之间的整数（秒）');
   for (const key of ['showImages', 'saveToFolder', 'developerMode', 'preferForAllImages']) {
     if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }

@@ -6,7 +6,10 @@ import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 import { presentImageResult, presentError } from './present.js';
 import { join } from 'node:path';
-import { loadImageInput } from './image-input.js';
+import { loadImageInput, loadMediaForVideo } from './image-input.js';
+import { VIDEO_MODEL_IDS, buildCreateVideoRequest, buildVideoStatusRequest, buildVideoCancelRequest, isFinished } from './video.js';
+import { HttpExecutor } from './http.js';
+import { presentVideoResult } from './present.js';
 
 export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
@@ -34,6 +37,27 @@ export const TOOL_DEFINITIONS = [
       safety_identifier: { type: 'string', maxLength: 64, description: 'Seedream：终端用户固定且唯一的英文标识（可用哈希值）。' },
     }, required: ['prompt'], additionalProperties: false,
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  { name: 'onethingai_video', description: '通过 OneThingAI（Seedance 2.0 Fast）生成视频：文生视频、首帧/首尾帧生视频、参考图/视频/音频生视频，可同步生成声音。会创建一个付费任务并等待最多 videoWaitSeconds 秒；未完成时返回任务 ID，之后用 onethingai_video_status 继续查询，不要重新创建。会消耗 OneThingAI API 额度。', inputSchema: {
+    type: 'object', properties: {
+      prompt: { type: 'string', minLength: 1, description: '视频内容描述。支持中文、英文、日语、印尼语、西班牙语、葡萄牙语。' },
+      first_frame: { type: 'string', description: '首帧图片：本机图片完整路径、file://、https:// 链接、asset://素材ID 或 data URL。' },
+      last_frame: { type: 'string', description: '尾帧图片（需同时给 first_frame），格式同 first_frame。' },
+      reference_images: { type: 'array', items: { type: 'string' }, description: '参考图片（多模态参考生视频），格式同 first_frame。不能与首帧/尾帧同时使用。' },
+      reference_videos: { type: 'array', items: { type: 'string' }, description: '参考视频：本机视频完整路径（MP4/MOV/WebM/AVI，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
+      reference_audios: { type: 'array', items: { type: 'string' }, description: '参考音频：本机音频完整路径（MP3/WAV/M4A/AAC/OGG/FLAC，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
+      resolution: { type: 'string', enum: ['480p', '720p'], description: '默认 720p；不支持 1080p。' },
+      ratio: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], description: '默认 adaptive（根据输入自动选择）。' },
+      duration: { type: 'integer', description: '时长（秒）：4 到 15，或 -1 表示智能时长。' },
+      generate_audio: { type: 'boolean', description: '是否生成有声视频，默认 true。' },
+      watermark: { type: 'boolean', description: '是否加水印，默认 false。' },
+      return_last_frame: { type: 'boolean', description: '是否返回尾帧图片，默认 false。' },
+      web_search: { type: 'boolean', description: '是否允许联网搜索辅助生成。' },
+      safety_identifier: { type: 'string', description: '终端用户标识（建议哈希值），协助安全检测。' },
+      wait_seconds: { type: 'integer', minimum: 0, maximum: 280, description: '本次最多等待多少秒，默认用配置中的 videoWaitSeconds。' },
+    }, required: ['prompt'], additionalProperties: false,
+  }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+  { name: 'onethingai_video_status', description: '查询 OneThingAI 视频任务。最多等待 wait_seconds 秒（默认 videoWaitSeconds）；完成后下载视频并返回链接。查询不会重复计费。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, wait_seconds: { type: 'integer', minimum: 0, maximum: 280 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
+  { name: 'onethingai_video_cancel', description: '取消仍在排队（queued）的 OneThingAI 视频任务；正在生成（running）的任务不能取消。只在用户明确要求取消时调用。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
 ];
 
 const KEY_SOURCES = {
@@ -43,7 +67,7 @@ const KEY_SOURCES = {
   legacyKeyFile: '旧版密钥文件 api-key',
 };
 
-export function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor } = {}) {
+export function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor, sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms)), clock = () => Date.now(), pollIntervalMs = 10000 } = {}) {
   const findKey = async () => {
     const found = getKey ? await getKey() : await resolveApiKey({ directory: settings.directory, store: settings });
     return typeof found === 'string' || found === undefined ? { value: found, source: found ? 'custom' : undefined } : found;
@@ -95,6 +119,106 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     return loaded.length === 1 ? { ...rest, image: loaded[0] } : { ...rest, images: loaded };
   }
 
+  // ---- Video (Seedance 2.0 Fast, Volcano protocol v3) ----
+  async function videoContext() {
+    await settings.addMissingFields?.().catch(() => {});
+    const config = await settings.read();
+    const model = config.enabledVideoModels[0];
+    if (!model) throw new Error('视频生成已关闭（enabledVideoModels 为空）。可在配置文件中启用 doubao-seedance-2-0-fast-260128。');
+    const { value: key } = await findKey();
+    if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
+    const http = new HttpExecutor({ fetchImpl });
+    const url = resolveEndpoints(config).videoTasks;
+    const send = (request) => http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
+    return { config, model, key, url, send };
+  }
+
+  function videoFailure(error, key, debugs, config) {
+    const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : 'OneThingAI 视频请求失败，请检查参数、密钥权限和上游服务。');
+    failure.code = error.code; failure.status = error.status;
+    const records = [...debugs, error.details].filter(Boolean);
+    failure.details = config.developerMode && records.length ? redactSecretValues(records.map(record => sanitizeDebug(record, { maxStringLength: 200000 })), [key]) : undefined;
+    return failure;
+  }
+
+  async function waitForVideo(ctx, taskId, waitSeconds, debugs) {
+    const deadline = clock() + waitSeconds * 1000;
+    let task;
+    let checks = 0;
+    for (;;) {
+      const { result, debug } = await ctx.send(buildVideoStatusRequest(taskId, ctx.url));
+      checks++;
+      task = result;
+      if (debug) debugs.splice(1, debugs.length - 1, { ...debug, label: `查询任务状态（第 ${checks} 次）` });
+      if (isFinished(task) || clock() + pollIntervalMs > deadline) break;
+      await sleep(pollIntervalMs);
+    }
+    return task;
+  }
+
+  function waitFrom(args, config) {
+    const value = args.wait_seconds ?? config.videoWaitSeconds;
+    if (!Number.isInteger(value) || value < 0 || value > 280) throw new Error('wait_seconds 必须是 0 到 280 之间的整数');
+    return value;
+  }
+
+  async function prepareVideoInputs(args) {
+    const options = { fetchImpl };
+    const one = (value, kind) => value === undefined ? undefined : loadMediaForVideo(value, kind, options);
+    const many = (value, kind) => value === undefined ? undefined : Promise.all((Array.isArray(value) ? value : [value]).map(item => loadMediaForVideo(item, kind, options)));
+    return {
+      ...args,
+      first_frame: await one(args.first_frame, 'image'),
+      last_frame: await one(args.last_frame, 'image'),
+      reference_images: await many(args.reference_images, 'image'),
+      reference_videos: await many(args.reference_videos, 'video'),
+      reference_audios: await many(args.reference_audios, 'audio'),
+    };
+  }
+
+  async function runVideo(args) {
+    const ctx = await videoContext();
+    const waitSeconds = waitFrom(args, ctx.config);
+    const { wait_seconds, ...input } = args;
+    const request = buildCreateVideoRequest(await prepareVideoInputs(input), ctx.url, ctx.model);
+    const debugs = [];
+    let created;
+    try {
+      const { result, debug } = await ctx.send(request);
+      created = result;
+      if (debug) debugs.push({ ...debug, label: '创建视频任务' });
+    } catch (error) { throw videoFailure(error, ctx.key, debugs, ctx.config); }
+    return finishVideo(ctx, created.taskId, waitSeconds, debugs, { created: true });
+  }
+
+  async function runVideoStatus(args) {
+    const ctx = await videoContext();
+    return finishVideo(ctx, args.task_id, waitFrom(args, ctx.config), [], { created: false });
+  }
+
+  async function finishVideo(ctx, taskId, waitSeconds, debugs, extra) {
+    if (!debugs.length) debugs.push(null);
+    let task;
+    try { task = await waitForVideo(ctx, taskId, waitSeconds, debugs); }
+    catch (error) {
+      if (extra.created) error.message = `视频任务已创建（任务 ID：${taskId}），但查询状态失败：${error.message}。稍后可用 onethingai_video_status 继续查询，不要重新创建。`, error.userFacing = true;
+      throw videoFailure(error, ctx.key, debugs.filter(Boolean), ctx.config);
+    }
+    if (task.status === 'failed') {
+      const error = new Error(`视频生成失败：${task.error?.message || '上游没有给出原因'}（任务 ID：${taskId}）`);
+      error.userFacing = true; error.code = 'VIDEO_FAILED';
+      throw videoFailure(error, ctx.key, debugs.filter(Boolean), ctx.config);
+    }
+    const output = redactSecretValues({ model: ctx.model, ...extra, task, debug: debugs.filter(Boolean) }, [ctx.key]);
+    return { config: ctx.config, output };
+  }
+
+  async function runVideoCancel(args) {
+    const ctx = await videoContext();
+    try { return (await ctx.send(buildVideoCancelRequest(args.task_id, ctx.url))).result; }
+    catch (error) { throw videoFailure(error, ctx.key, [], ctx.config); }
+  }
+
   async function runImage(args) {
     await settings.addMissingFields?.().catch(() => {});
     const config = await settings.read();
@@ -126,6 +250,10 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     /** MCP content for a tool call: images shown inline, dev-mode log appended. */
     async respond(name, args = {}) {
       try {
+        if (name === 'onethingai_video' || name === 'onethingai_video_status') {
+          const { config, output } = name === 'onethingai_video' ? await runVideo(args) : await runVideoStatus(args);
+          return await presentVideoResult(output, { saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, developerMode: config.developerMode, logDirectory: join(settings.directory, 'logs'), fetchImpl });
+        }
         if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
         const { config, output } = await runImage(args);
         return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
@@ -161,6 +289,9 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
           routingNote: '这是 Skill 的默认偏好，不是强制全局路由；始终尊重用户明确指定的其他工具。' };
       }
       if (name === 'onethingai_update_settings') return settings.update(args);
+      if (name === 'onethingai_video') return (await runVideo(args)).output;
+      if (name === 'onethingai_video_status') return (await runVideoStatus(args)).output;
+      if (name === 'onethingai_video_cancel') return runVideoCancel(args);
       if (name !== 'onethingai_image') throw new Error('未知 OneThingAI 工具');
       return (await runImage(args)).output;
     },

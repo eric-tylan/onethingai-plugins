@@ -182,7 +182,8 @@ function stripImageData(value) {
 
 /** Developer-mode log: every request/response header and body (secrets redacted, image data omitted). */
 export function formatDevLog(debug = {}) {
-  const lines = ['===== OneThingAI 开发者模式：请求与响应 ====='];
+  if (Array.isArray(debug)) return debug.filter(Boolean).map(formatDevLog).join('\n\n');
+  const lines = [`===== OneThingAI 开发者模式：请求与响应${debug.label ? `｜${debug.label}` : ''} =====`];
   const { request, response, error, timing } = debug;
   if (request) {
     lines.push('', `▶ 请求${timing?.startedAt ? `（${timing.startedAt}）` : ''}`, `${request.method ?? ''} ${request.url ?? ''}`.trim(), '请求头：');
@@ -211,4 +212,79 @@ function formatBody(body) {
   if (body === undefined || body === null || body === '') return '  （空）';
   if (typeof body === 'string') return body.split('\n').map(line => `  ${line}`).join('\n');
   return JSON.stringify(body, null, 2).split('\n').map(line => `  ${line}`).join('\n');
+}
+
+const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+
+/** Video results: finished videos are downloaded and linked (Codex cannot play them inline); running tasks get follow-up instructions. */
+export async function presentVideoResult(output, { saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+  const task = output.task;
+  const folder = mediaFolder({ saveToFolder, saveFolder, tempFolder });
+  if (!folder.permanent) await cleanTempFolder(folder.path, now.getTime());
+  const stamp = timestamp(now);
+  const lines = ['【回复要求｜请严格照做】'];
+  const blocks = [];
+  const summary = { model: output.model, taskId: task.taskId, status: task.status, progress: task.progress, duration: task.duration, resolution: task.resolution, ratio: task.ratio, framesPerSecond: task.framesPerSecond, generateAudio: task.generateAudio, usage: task.usage };
+  if (task.status === 'succeeded') {
+    const video = task.videoUrl ? await saveRemote(task.videoUrl, folder.path, `onethingai-${stamp}-1`, fetchImpl, 'video') : undefined;
+    summary.videoUrl = task.videoUrl;
+    summary[folder.permanent ? 'savedTo' : 'tempFile'] = video?.path;
+    lines.push('- 视频已生成。桌面应用不能在对话中直接播放视频，把下面的链接原样放进回复，用户点击即可打开：');
+    if (video) lines.push(`[▶ 打开视频（${describe(task)}）](${pathToFileURL(video.path).href})`);
+    if (task.videoUrl) lines.push(`[在线观看/下载](${task.videoUrl})`);
+    if (!video && !task.videoUrl) lines.push('（上游没有返回视频地址，请如实告诉用户。）');
+    if (folder.permanent && video) lines.push(`- 视频已永久保存（saveToFolder 已开启），告诉用户保存位置：${video.path}`);
+    if (!folder.permanent && video) lines.push('- 视频只临时保存（saveToFolder 为 false），24 小时后自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明。');
+    if (task.lastFrameUrl) {
+      const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
+      summary.lastFrameUrl = task.lastFrameUrl;
+      if (frame) {
+        blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
+        lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${pathToFileURL(frame.path).href})`);
+      }
+    }
+  } else if (task.status === 'cancelled') {
+    lines.push(`- 这个视频任务已被取消（任务 ID：${task.taskId}），如实告诉用户。`);
+  } else {
+    const percent = typeof task.progress === 'number' ? `，进度约 ${Math.round(task.progress <= 1 ? task.progress * 100 : task.progress)}%` : '';
+    lines.push(
+      `- 视频还在生成中（状态：${task.status === 'queued' ? '排队中' : '生成中'}${percent}）。任务 ID：${task.taskId}`,
+      '- 告诉用户视频还在生成，并给出任务 ID。之后调用 onethingai_video_status（task_id 用上面的 ID）继续查询；用户要求时或你还在同一轮工作时可以直接继续查询。',
+      '- 不要重新调用 onethingai_video 创建新任务：那会再次计费。',
+    );
+  }
+  const devLog = developerMode && output.debug?.length ? formatDevLog(output.debug) : undefined;
+  const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : undefined;
+  if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
+  const content = [{ type: 'text', text: lines.join('\n') }, { type: 'text', text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
+  if (devLog) content.push({ type: 'text', text: devLog });
+  return content;
+}
+
+function describe(task) {
+  return [task.duration > 0 ? `${task.duration} 秒` : undefined, task.resolution, task.ratio].filter(Boolean).join('，') || 'MP4';
+}
+
+async function saveRemote(url, directory, base, fetchImpl, kind) {
+  try {
+    if (!/^https:\/\//i.test(url) || typeof fetchImpl !== 'function') return undefined;
+    const response = await fetchImpl(url, { redirect: 'follow', signal: AbortSignal.timeout(300000) });
+    if (!response.ok || (response.url && !/^https:\/\//i.test(response.url))) return undefined;
+    const limit = kind === 'video' ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    if (Number(response.headers?.get?.('content-length')) > limit) return undefined;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (!bytes.length || bytes.length > limit) return undefined;
+    let mimeType; let extension;
+    if (kind === 'video') {
+      if (bytes.toString('ascii', 4, 8) === 'ftyp') { mimeType = 'video/mp4'; extension = bytes.toString('ascii', 8, 10) === 'qt' ? 'mov' : 'mp4'; }
+      else if (bytes[0] === 0x1a && bytes[1] === 0x45 && bytes[2] === 0xdf && bytes[3] === 0xa3) { mimeType = 'video/webm'; extension = 'webm'; }
+      else return undefined;
+    } else {
+      mimeType = sniffMime(bytes); if (!mimeType) return undefined; extension = EXTENSIONS[mimeType];
+    }
+    await mkdir(directory, { recursive: true });
+    const path = join(directory, `${base}.${extension}`);
+    await writeFile(path, bytes);
+    return { path, bytes, mimeType };
+  } catch { return undefined; }
 }

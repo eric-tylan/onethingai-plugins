@@ -20,7 +20,7 @@ test('packaged MCP starts, discovers tools, persists settings and rejects invali
   let client;
   try {
     client = await connect(directory);
-    assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['onethingai_setup', 'onethingai_get_settings', 'onethingai_update_settings', 'onethingai_image']);
+    assert.deepEqual((await client.listTools()).tools.map(t => t.name), ['onethingai_setup', 'onethingai_get_settings', 'onethingai_update_settings', 'onethingai_image', 'onethingai_video', 'onethingai_video_status', 'onethingai_video_cancel']);
     assert.equal(result(await client.callTool({ name: 'onethingai_get_settings', arguments: {} })).authConfigured, false);
     const setup = result(await client.callTool({ name: 'onethingai_setup', arguments: { openFile: false } }));
     assert.equal(setup.created, true); assert.equal(setup.setupRequired, true);

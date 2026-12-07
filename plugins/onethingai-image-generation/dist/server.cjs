@@ -17099,6 +17099,143 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     return !text || text === "~" || text.startsWith("~/") || text.startsWith("~\\") || (0, import_node_path.isAbsolute)(text) || import_node_path.win32.isAbsolute(text);
   }
 
+  // src/video.js
+  var VIDEO_MODEL_IDS = Object.freeze({ SEEDANCE_20_FAST: "doubao-seedance-2-0-fast-260128" });
+  var VIDEO_MODEL_SUMMARIES = Object.freeze({
+    [VIDEO_MODEL_IDS.SEEDANCE_20_FAST]: "Seedance 2.0 Fast\uFF08\u89C6\u9891\uFF09\uFF1A\u6587\u751F\u89C6\u9891\u3001\u9996\u5E27/\u9996\u5C3E\u5E27\u751F\u89C6\u9891\u3001\u53C2\u8003\u56FE/\u89C6\u9891/\u97F3\u9891\u751F\u89C6\u9891\uFF0C\u53EF\u540C\u6B65\u751F\u6210\u58F0\u97F3\uFF1B480p/720p\uFF0C4\u201315 \u79D2"
+  });
+  var RESOLUTIONS = ["480p", "720p"];
+  var RATIOS = ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"];
+  var MEDIA_URL = /^(https:\/\/\S+|asset:\/\/\S+|data:(image|video|audio)\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+)$/i;
+  function buildCreateVideoRequest(input = {}, url, model = VIDEO_MODEL_IDS.SEEDANCE_20_FAST) {
+    const prompt = typeof input.prompt === "string" ? input.prompt.trim() : "";
+    if (!prompt) throw new Error("\u89C6\u9891\u751F\u6210\u9700\u8981 prompt\uFF08\u63CF\u8FF0\u60F3\u8981\u7684\u89C6\u9891\u5185\u5BB9\uFF09");
+    const frames = input.first_frame !== void 0 || input.last_frame !== void 0;
+    const references = ["reference_images", "reference_videos", "reference_audios"].some((key) => listOf(input[key]).length);
+    if (input.last_frame !== void 0 && input.first_frame === void 0) throw new Error("\u4F7F\u7528\u5C3E\u5E27\uFF08last_frame\uFF09\u65F6\u4E5F\u9700\u8981\u9996\u5E27\uFF08first_frame\uFF09");
+    if (frames && references) throw new Error("\u9996\u5E27/\u9996\u5C3E\u5E27\u751F\u89C6\u9891\u4E0E\u53C2\u8003\u56FE/\u53C2\u8003\u89C6\u9891/\u53C2\u8003\u97F3\u9891\u751F\u89C6\u9891\u662F\u4E0D\u540C\u7684\u6A21\u5F0F\uFF0C\u4E0D\u80FD\u540C\u65F6\u4F7F\u7528");
+    const content = [{ type: "text", text: prompt }];
+    const debugContent = [{ type: "text", text: prompt }];
+    const add = (type, value, role) => {
+      const media = mediaValue(value, type);
+      content.push({ type, [type]: { url: media.url }, role });
+      debugContent.push({ type, [type]: { url: media.debug }, role });
+    };
+    if (input.first_frame !== void 0) add("image_url", input.first_frame, "first_frame");
+    if (input.last_frame !== void 0) add("image_url", input.last_frame, "last_frame");
+    for (const value of listOf(input.reference_images)) add("image_url", value, "reference_image");
+    for (const value of listOf(input.reference_videos)) add("video_url", value, "reference_video");
+    for (const value of listOf(input.reference_audios)) add("audio_url", value, "reference_audio");
+    const body = { model, content };
+    if (input.resolution !== void 0) {
+      if (!RESOLUTIONS.includes(input.resolution)) throw new Error("resolution \u53EA\u80FD\u662F 480p \u6216 720p\uFF08Seedance 2.0 Fast \u4E0D\u652F\u6301 1080p\uFF09");
+      body.resolution = input.resolution;
+    }
+    if (input.ratio !== void 0) {
+      if (!RATIOS.includes(input.ratio)) throw new Error(`ratio \u53EA\u80FD\u662F ${RATIOS.join("\u3001")}`);
+      body.ratio = input.ratio;
+    }
+    if (input.duration !== void 0) {
+      if (!Number.isInteger(input.duration) || !(input.duration === -1 || input.duration >= 4 && input.duration <= 15)) throw new Error("duration \u5FC5\u987B\u662F 4 \u5230 15 \u4E4B\u95F4\u7684\u6574\u6570\u79D2\uFF0C\u6216 -1\uFF08\u667A\u80FD\u65F6\u957F\uFF09");
+      body.duration = input.duration;
+    }
+    for (const key of ["generate_audio", "watermark", "return_last_frame"]) {
+      if (input[key] === void 0) continue;
+      if (typeof input[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false`);
+      body[key] = input[key];
+    }
+    if (input.web_search !== void 0) {
+      if (typeof input.web_search !== "boolean") throw new Error("web_search \u53EA\u80FD\u662F true \u6216 false");
+      if (input.web_search) body.tools = [{ type: "web_search" }];
+    }
+    if (input.safety_identifier !== void 0) {
+      if (typeof input.safety_identifier !== "string" || !input.safety_identifier.trim()) throw new Error("safety_identifier \u5FC5\u987B\u662F\u975E\u7A7A\u5B57\u7B26\u4E32");
+      body.safety_identifier = input.safety_identifier;
+    }
+    return {
+      url,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      debugBody: { ...body, content: debugContent },
+      parse: (payload) => {
+        const data = envelope(payload, "\u521B\u5EFA\u89C6\u9891\u4EFB\u52A1\u5931\u8D25");
+        const taskId = data?.job_id || data?.id;
+        if (!taskId) throw upstreamError("\u521B\u5EFA\u89C6\u9891\u4EFB\u52A1\u5931\u8D25\uFF1A\u54CD\u5E94\u4E2D\u6CA1\u6709\u4EFB\u52A1 ID");
+        return { taskId, upstreamId: data.id, jobId: data.job_id };
+      }
+    };
+  }
+  function buildVideoStatusRequest(taskId, url) {
+    return { url: `${url.replace(/\/+$/, "")}/${encodeURIComponent(requireTaskId(taskId))}`, method: "GET", headers: {}, parse: (payload) => normalizeTask(envelope(payload, "\u67E5\u8BE2\u89C6\u9891\u4EFB\u52A1\u5931\u8D25"), taskId) };
+  }
+  function buildVideoCancelRequest(taskId, url) {
+    return { url: `${url.replace(/\/+$/, "")}/${encodeURIComponent(requireTaskId(taskId))}`, method: "DELETE", headers: {}, parse: (payload) => {
+      envelope(payload, "\u53D6\u6D88\u89C6\u9891\u4EFB\u52A1\u5931\u8D25");
+      return { taskId, cancelled: true };
+    } };
+  }
+  function normalizeTask(data = {}, requestedId) {
+    const raw = String(data.status ?? "").toLowerCase();
+    const status = raw === "succeeded" ? "succeeded" : raw === "failed" ? "failed" : raw === "cancelled" ? "cancelled" : raw === "queued" ? "queued" : "running";
+    const progress = typeof data.progress === "number" ? data.progress : void 0;
+    return {
+      taskId: data.job_id || requestedId || data.id,
+      upstreamId: data.cgtId || data.id,
+      status,
+      progress,
+      videoUrl: data.content?.video_url || data.result?.data?.[0]?.url,
+      lastFrameUrl: data.content?.last_frame_url,
+      error: data.error ? { code: data.error.code, message: data.error.message } : void 0,
+      duration: data.duration,
+      resolution: data.resolution,
+      ratio: data.ratio,
+      framesPerSecond: data.framespersecond,
+      generateAudio: data.generate_audio,
+      usage: data.usage
+    };
+  }
+  var isFinished = (task) => ["succeeded", "failed", "cancelled"].includes(task.status);
+  function mediaValue(value, type) {
+    if (value && typeof value === "object" && value.dataUrl) return { url: value.dataUrl, debug: value.debug };
+    if (typeof value !== "string" || !MEDIA_URL.test(value.trim())) {
+      const what = type === "image_url" ? "\u56FE\u7247" : type === "video_url" ? "\u89C6\u9891" : "\u97F3\u9891";
+      throw new Error(`${what}\u53EA\u63A5\u53D7 https:// \u94FE\u63A5\u3001asset://\u7D20\u6750ID\u3001data URL\uFF0C\u6216\u672C\u673A\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84`);
+    }
+    const text = value.trim();
+    if (text.startsWith("data:")) {
+      const mediaType = text.slice(5, text.indexOf(";")).toLowerCase();
+      return { url: text, debug: { mediaType, bytes: Math.floor(text.slice(text.indexOf(",") + 1).replace(/\s+/g, "").length * 3 / 4), content: "[media bytes omitted]", source: "data URL" } };
+    }
+    return { url: text, debug: text };
+  }
+  function envelope(payload, fallback) {
+    const parsed = typeof payload === "string" ? safeJson(payload) : payload;
+    if (!parsed || typeof parsed !== "object") throw upstreamError(`${fallback}\uFF1A\u54CD\u5E94\u683C\u5F0F\u65E0\u6CD5\u8BC6\u522B`);
+    if (parsed.code !== void 0 && parsed.code !== 0) throw upstreamError(`${fallback}\uFF1A${parsed.message || `\u9519\u8BEF\u7801 ${parsed.code}`}`);
+    return parsed.data ?? parsed;
+  }
+  function upstreamError(message) {
+    const error = new Error(message);
+    error.code = "UPSTREAM_ERROR";
+    error.userFacing = true;
+    return error;
+  }
+  function requireTaskId(taskId) {
+    if (typeof taskId !== "string" || !taskId.trim() || /[\s/?#]/.test(taskId.trim())) throw new Error("\u9700\u8981\u6709\u6548\u7684\u89C6\u9891\u4EFB\u52A1 ID\uFF08task_id\uFF09");
+    return taskId.trim();
+  }
+  function listOf(value) {
+    return value === void 0 ? [] : Array.isArray(value) ? value : [value];
+  }
+  function safeJson(text) {
+    try {
+      return JSON.parse(text);
+    } catch {
+      return void 0;
+    }
+  }
+
   // src/config.js
   var MODEL_IDS = Object.freeze({
     OIM25FE: "OIM25FE",
@@ -17113,11 +17250,14 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var DEFAULT_ENDPOINTS = Object.freeze({
     imageGenerations: "/v2/openai/images/generations",
     imageEdits: "/v2/openai/images/edits",
-    seedreamGenerations: "/api/v3/images/generations"
+    seedreamGenerations: "/api/v3/images/generations",
+    videoTasks: "/api/v3/contents/generations/tasks"
   });
   var DEFAULT_CONFIG = Object.freeze({
     defaultModel: MODEL_IDS.OIM25FE,
     enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
+    enabledVideoModels: Object.freeze([VIDEO_MODEL_IDS.SEEDANCE_20_FAST]),
+    videoWaitSeconds: 240,
     showImages: true,
     saveToFolder: false,
     saveFolder: "",
@@ -17141,6 +17281,12 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (unknown.length) throw new Error(`enabledModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknown.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
     config.enabledModels = [...new Set(config.enabledModels)];
     if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel\uFF08${config.defaultModel}\uFF09\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A`);
+    if (!Array.isArray(config.enabledVideoModels)) throw new Error(`enabledVideoModels \u5FC5\u987B\u662F\u5217\u8868\uFF08\u53EF\u4EE5\u662F\u7A7A\u5217\u8868 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\uFF09\uFF0C\u53EF\u9009\u503C\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
+    const unknownVideo = config.enabledVideoModels.filter((model) => !Object.values(VIDEO_MODEL_IDS).includes(model));
+    if (unknownVideo.length) throw new Error(`enabledVideoModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknownVideo.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
+    config.enabledVideoModels = [...new Set(config.enabledVideoModels)];
+    const wait = config.videoWaitSeconds;
+    if (typeof wait !== "number" || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error("videoWaitSeconds \u5FC5\u987B\u662F 0 \u5230 280 \u4E4B\u95F4\u7684\u6574\u6570\uFF08\u79D2\uFF09");
     for (const key of ["showImages", "saveToFolder", "developerMode", "preferForAllImages"]) {
       if (typeof config[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
     }
@@ -17375,7 +17521,13 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         error.details = developerMode ? debug : void 0;
         throw error;
       }
-      const result = parse ? parse(parsed) : parsed;
+      let result;
+      try {
+        result = parse ? parse(parsed) : parsed;
+      } catch (error) {
+        if (developerMode && !error.details) error.details = debug;
+        throw error;
+      }
       return { result, debug };
     }
   };
@@ -17688,14 +17840,17 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var LEGACY_SETTINGS_FILE = "settings.json";
   var LEGACY_KEY_FILE = "api-key";
   var POSIX = process.platform !== "win32";
-  var SETTING_KEYS = ["showImages", "saveToFolder", "saveFolder", "tempFolder", "developerMode"];
+  var SETTING_KEYS = ["showImages", "saveToFolder", "saveFolder", "tempFolder", "developerMode", "enabledVideoModels", "videoWaitSeconds"];
+  var needsUpgrade = (raw) => SETTING_KEYS.some((key) => !(key in raw)) || raw.endpoints && typeof raw.endpoints === "object" && Object.keys(DEFAULT_ENDPOINTS).some((key) => !(key in raw.endpoints));
   var CONFIG_NOTES = Object.freeze([
     "\u8FD9\u662F OneThingAI \u56FE\u50CF\u63D2\u4EF6\u7684\u914D\u7F6E\u6587\u4EF6\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u65F6\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
     "apiKey\uFF1A\u5728\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\u7C98\u8D34\u4F60\u7684 OneThingAI API Key\uFF08\u53EA\u8981\u5BC6\u94A5\u672C\u8EAB\uFF0C\u4E0D\u8981\u52A0 Bearer\uFF09\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002",
     "defaultModel\uFF1A\u6CA1\u6709\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A\u3002",
     "enabledModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u6A21\u578B\u3002\u53EF\u9009\u503C\u89C1 availableModels\uFF08availableModels \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4FEE\u6539\u5B83\u4E0D\u8D77\u4F5C\u7528\uFF09\u3002",
     "showImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u663E\u793A\u5728\u5BF9\u8BDD\u4E2D\uFF1B\u6539\u6210 false \u5219\u53EA\u7ED9\u56FE\u7247\u94FE\u63A5\u3002",
-    "saveToFolder\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true \u540E\uFF0C\u56FE\u7247\uFF08\u4EE5\u540E\u4E5F\u5305\u62EC\u89C6\u9891\uFF09\u6C38\u4E45\u4FDD\u5B58\u5230 saveFolder\uFF1B\u4E3A false \u65F6\u53EA\u4E34\u65F6\u653E\u5728 tempFolder \u4EE5\u4FBF\u663E\u793A\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\u3002",
+    "saveToFolder\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true \u540E\uFF0C\u56FE\u7247\u548C\u89C6\u9891\u6C38\u4E45\u4FDD\u5B58\u5230 saveFolder\uFF1B\u4E3A false \u65F6\u53EA\u4E34\u65F6\u653E\u5728 tempFolder\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\u3002",
+    "enabledVideoModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF0C\u53EF\u9009\u503C\u89C1 availableVideoModels\uFF1B\u6539\u6210 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\u751F\u6210\u3002",
+    "videoWaitSeconds\uFF1A\u751F\u6210\u89C6\u9891\u65F6\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF080\u2013280\uFF0C\u9ED8\u8BA4 240\uFF09\uFF1B\u8D85\u65F6\u540E\u53EF\u4EE5\u7A0D\u540E\u7EE7\u7EED\u67E5\u8BE2\uFF0C\u4EFB\u52A1\u4E0D\u4F1A\u4E22\u5931\u3002",
     "saveFolder / tempFolder\uFF1A\u6C38\u4E45\u4FDD\u5B58\u548C\u4E34\u65F6\u5B58\u653E\u7684\u6587\u4EF6\u5939\uFF0C\u5DF2\u6309\u672C\u673A\u7CFB\u7EDF\u586B\u597D\u9ED8\u8BA4\u503C\uFF0C\u53EF\u6539\u6210\u5176\u4ED6\u5B8C\u6574\u8DEF\u5F84\u3002\u8DEF\u5F84\u6700\u597D\u53EA\u7528\u82F1\u6587\u3001\u4E0D\u542B\u7A7A\u683C\uFF0C\u5426\u5219\u684C\u9762\u5E94\u7528\u53EF\u80FD\u65E0\u6CD5\u663E\u793A\u56FE\u7247\u3002",
     "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u6BCF\u6B21\u8C03\u7528\u540E\u90FD\u4F1A\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002",
     "preferForAllImages\uFF1A\u6539\u6210 true \u65F6\uFF0C\u6CA1\u6709\u6307\u5B9A\u5DE5\u5177\u7684\u56FE\u7247\u8BF7\u6C42\u9ED8\u8BA4\u4EA4\u7ED9\u672C\u63D2\u4EF6\u3002",
@@ -17749,7 +17904,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     addMissingFields() {
       return this.#serial(async () => {
         const raw = await this.readRaw().catch(() => void 0);
-        if (!raw || !SETTING_KEYS.some((key) => !(key in raw))) return;
+        if (!raw || !needsUpgrade(raw)) return;
         let config;
         try {
           config = validateConfig(raw);
@@ -17831,6 +17986,9 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         defaultModel: config.defaultModel,
         enabledModels: config.enabledModels,
         availableModels: MODEL_SUMMARIES,
+        enabledVideoModels: config.enabledVideoModels,
+        availableVideoModels: VIDEO_MODEL_SUMMARIES,
+        videoWaitSeconds: config.videoWaitSeconds,
         showImages: config.showImages,
         saveToFolder: config.saveToFolder,
         saveFolder: config.saveFolder || folders.saveFolder,
@@ -18116,7 +18274,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     return value;
   }
   function formatDevLog(debug = {}) {
-    const lines = ["===== OneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94 ====="];
+    if (Array.isArray(debug)) return debug.filter(Boolean).map(formatDevLog).join("\n\n");
+    const lines = [`===== OneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94${debug.label ? `\uFF5C${debug.label}` : ""} =====`];
     const { request, response, error, timing } = debug;
     if (request) {
       lines.push("", `\u25B6 \u8BF7\u6C42${timing?.startedAt ? `\uFF08${timing.startedAt}\uFF09` : ""}`, `${request.method ?? ""} ${request.url ?? ""}`.trim(), "\u8BF7\u6C42\u5934\uFF1A");
@@ -18143,6 +18302,85 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (body === void 0 || body === null || body === "") return "  \uFF08\u7A7A\uFF09";
     if (typeof body === "string") return body.split("\n").map((line) => `  ${line}`).join("\n");
     return JSON.stringify(body, null, 2).split("\n").map((line) => `  ${line}`).join("\n");
+  }
+  var MAX_VIDEO_BYTES = 500 * 1024 * 1024;
+  async function presentVideoResult(output, { saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
+    const task = output.task;
+    const folder = mediaFolder({ saveToFolder, saveFolder, tempFolder });
+    if (!folder.permanent) await cleanTempFolder(folder.path, now.getTime());
+    const stamp = timestamp(now);
+    const lines = ["\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011"];
+    const blocks = [];
+    const summary = { model: output.model, taskId: task.taskId, status: task.status, progress: task.progress, duration: task.duration, resolution: task.resolution, ratio: task.ratio, framesPerSecond: task.framesPerSecond, generateAudio: task.generateAudio, usage: task.usage };
+    if (task.status === "succeeded") {
+      const video = task.videoUrl ? await saveRemote(task.videoUrl, folder.path, `onethingai-${stamp}-1`, fetchImpl, "video") : void 0;
+      summary.videoUrl = task.videoUrl;
+      summary[folder.permanent ? "savedTo" : "tempFile"] = video?.path;
+      lines.push("- \u89C6\u9891\u5DF2\u751F\u6210\u3002\u684C\u9762\u5E94\u7528\u4E0D\u80FD\u5728\u5BF9\u8BDD\u4E2D\u76F4\u63A5\u64AD\u653E\u89C6\u9891\uFF0C\u628A\u4E0B\u9762\u7684\u94FE\u63A5\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF0C\u7528\u6237\u70B9\u51FB\u5373\u53EF\u6253\u5F00\uFF1A");
+      if (video) lines.push(`[\u25B6 \u6253\u5F00\u89C6\u9891\uFF08${describe(task)}\uFF09](${(0, import_node_url.pathToFileURL)(video.path).href})`);
+      if (task.videoUrl) lines.push(`[\u5728\u7EBF\u89C2\u770B/\u4E0B\u8F7D](${task.videoUrl})`);
+      if (!video && !task.videoUrl) lines.push("\uFF08\u4E0A\u6E38\u6CA1\u6709\u8FD4\u56DE\u89C6\u9891\u5730\u5740\uFF0C\u8BF7\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002\uFF09");
+      if (folder.permanent && video) lines.push(`- \u89C6\u9891\u5DF2\u6C38\u4E45\u4FDD\u5B58\uFF08saveToFolder \u5DF2\u5F00\u542F\uFF09\uFF0C\u544A\u8BC9\u7528\u6237\u4FDD\u5B58\u4F4D\u7F6E\uFF1A${video.path}`);
+      if (!folder.permanent && video) lines.push("- \u89C6\u9891\u53EA\u4E34\u65F6\u4FDD\u5B58\uFF08saveToFolder \u4E3A false\uFF09\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\uFF1B\u7528\u6237\u60F3\u4FDD\u7559\u65F6\u53EF\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u628A saveToFolder \u6539\u4E3A true\u3002\u53EA\u5728\u7528\u6237\u95EE\u5230\u4FDD\u5B58\u65F6\u8BF4\u660E\u3002");
+      if (task.lastFrameUrl) {
+        const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, "image");
+        summary.lastFrameUrl = task.lastFrameUrl;
+        if (frame) {
+          blocks.push({ type: "image", data: frame.bytes.toString("base64"), mimeType: frame.mimeType });
+          lines.push("- \u5C3E\u5E27\u56FE\u7247\uFF1A\u628A\u8FD9\u884C\u4E5F\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF1A", `![\u89C6\u9891\u5C3E\u5E27](${(0, import_node_url.pathToFileURL)(frame.path).href})`);
+        }
+      }
+    } else if (task.status === "cancelled") {
+      lines.push(`- \u8FD9\u4E2A\u89C6\u9891\u4EFB\u52A1\u5DF2\u88AB\u53D6\u6D88\uFF08\u4EFB\u52A1 ID\uFF1A${task.taskId}\uFF09\uFF0C\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002`);
+    } else {
+      const percent = typeof task.progress === "number" ? `\uFF0C\u8FDB\u5EA6\u7EA6 ${Math.round(task.progress <= 1 ? task.progress * 100 : task.progress)}%` : "";
+      lines.push(
+        `- \u89C6\u9891\u8FD8\u5728\u751F\u6210\u4E2D\uFF08\u72B6\u6001\uFF1A${task.status === "queued" ? "\u6392\u961F\u4E2D" : "\u751F\u6210\u4E2D"}${percent}\uFF09\u3002\u4EFB\u52A1 ID\uFF1A${task.taskId}`,
+        "- \u544A\u8BC9\u7528\u6237\u89C6\u9891\u8FD8\u5728\u751F\u6210\uFF0C\u5E76\u7ED9\u51FA\u4EFB\u52A1 ID\u3002\u4E4B\u540E\u8C03\u7528 onethingai_video_status\uFF08task_id \u7528\u4E0A\u9762\u7684 ID\uFF09\u7EE7\u7EED\u67E5\u8BE2\uFF1B\u7528\u6237\u8981\u6C42\u65F6\u6216\u4F60\u8FD8\u5728\u540C\u4E00\u8F6E\u5DE5\u4F5C\u65F6\u53EF\u4EE5\u76F4\u63A5\u7EE7\u7EED\u67E5\u8BE2\u3002",
+        "- \u4E0D\u8981\u91CD\u65B0\u8C03\u7528 onethingai_video \u521B\u5EFA\u65B0\u4EFB\u52A1\uFF1A\u90A3\u4F1A\u518D\u6B21\u8BA1\u8D39\u3002"
+      );
+    }
+    const devLog = developerMode && output.debug?.length ? formatDevLog(output.debug) : void 0;
+    const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : void 0;
+    if (devLog) lines.push("- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u56DE\u590D\u672B\u5C3E\uFF0C\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u8BF7\u6C42\u4E0E\u54CD\u5E94\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (devLogFile ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(devLogFile).href}` : ""));
+    const content = [{ type: "text", text: lines.join("\n") }, { type: "text", text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
+    if (devLog) content.push({ type: "text", text: devLog });
+    return content;
+  }
+  function describe(task) {
+    return [task.duration > 0 ? `${task.duration} \u79D2` : void 0, task.resolution, task.ratio].filter(Boolean).join("\uFF0C") || "MP4";
+  }
+  async function saveRemote(url, directory, base, fetchImpl, kind) {
+    try {
+      if (!/^https:\/\//i.test(url) || typeof fetchImpl !== "function") return void 0;
+      const response = await fetchImpl(url, { redirect: "follow", signal: AbortSignal.timeout(3e5) });
+      if (!response.ok || response.url && !/^https:\/\//i.test(response.url)) return void 0;
+      const limit = kind === "video" ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+      if (Number(response.headers?.get?.("content-length")) > limit) return void 0;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (!bytes.length || bytes.length > limit) return void 0;
+      let mimeType;
+      let extension;
+      if (kind === "video") {
+        if (bytes.toString("ascii", 4, 8) === "ftyp") {
+          mimeType = "video/mp4";
+          extension = bytes.toString("ascii", 8, 10) === "qt" ? "mov" : "mp4";
+        } else if (bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163) {
+          mimeType = "video/webm";
+          extension = "webm";
+        } else return void 0;
+      } else {
+        mimeType = sniffMime(bytes);
+        if (!mimeType) return void 0;
+        extension = EXTENSIONS[mimeType];
+      }
+      await (0, import_promises2.mkdir)(directory, { recursive: true });
+      const path = (0, import_node_path3.join)(directory, `${base}.${extension}`);
+      await (0, import_promises2.writeFile)(path, bytes);
+      return { path, bytes, mimeType };
+    } catch {
+      return void 0;
+    }
   }
 
   // src/service.js
@@ -18205,6 +18443,45 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (bytes.length >= 6 && bytes.toString("ascii", 0, 3) === "GIF") return "image/gif";
     return void 0;
   }
+  var MAX_INPUT_MEDIA_BYTES = 50 * 1024 * 1024;
+  async function loadMediaForVideo(value, kind, { fetchImpl, home = (0, import_node_os3.homedir)() } = {}) {
+    if (typeof value === "string" && /^(https:\/\/|asset:\/\/|data:)/i.test(value.trim())) return value.trim();
+    if (kind === "image") {
+      const image = await loadImageInput(value, { fetchImpl, home, maxBytes: 30 * 1024 * 1024 });
+      return { dataUrl: `data:${image.contentType};base64,${image.data.toString("base64")}`, debug: { mediaType: image.contentType, bytes: image.size, content: "[image bytes omitted]", source: image.source } };
+    }
+    if (typeof value !== "string" || !value.trim()) throw new Error(`${kind === "video" ? "\u89C6\u9891" : "\u97F3\u9891"}\u53C2\u6570\u5FC5\u987B\u662F\u672C\u673A\u6587\u4EF6\u8DEF\u5F84\u3001file:// \u94FE\u63A5\u3001https:// \u94FE\u63A5\u3001asset://\u7D20\u6750ID \u6216 data URL`);
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value.trim()) && !/^file:\/\//i.test(value.trim())) throw new Error(`${kind === "video" ? "\u89C6\u9891" : "\u97F3\u9891"}\u94FE\u63A5\u53EA\u652F\u6301 https://\u3001asset:// \u6216 file://`);
+    const path = toLocalPath(value.trim(), home);
+    let info;
+    try {
+      info = await (0, import_promises3.stat)(path);
+    } catch {
+      throw new Error(`\u627E\u4E0D\u5230\u6587\u4EF6\uFF1A${path}`);
+    }
+    if (!info.isFile()) throw new Error(`\u4E0D\u662F\u6587\u4EF6\uFF1A${path}`);
+    if (info.size > MAX_INPUT_MEDIA_BYTES) throw new Error(`${kind === "video" ? "\u89C6\u9891" : "\u97F3\u9891"}\u6587\u4EF6\u8D85\u8FC7 50 MB\uFF0C\u8BF7\u6539\u7528 https \u94FE\u63A5\u6216\u7D20\u6750\u5E93 asset://`);
+    const bytes = await (0, import_promises3.readFile)(path);
+    const mediaType = kind === "video" ? sniffVideo(bytes) : sniffAudio(bytes);
+    if (!mediaType) throw new Error(kind === "video" ? `\u4E0D\u662F\u652F\u6301\u7684\u89C6\u9891\u683C\u5F0F\uFF08MP4\u3001MOV\u3001WebM\u3001AVI\uFF09\uFF1A${path}` : `\u4E0D\u662F\u652F\u6301\u7684\u97F3\u9891\u683C\u5F0F\uFF08MP3\u3001WAV\u3001M4A\u3001AAC\u3001OGG\u3001FLAC\uFF09\uFF1A${path}`);
+    return { dataUrl: `data:${mediaType};base64,${bytes.toString("base64")}`, debug: { mediaType, bytes: bytes.length, content: "[media bytes omitted]", source: path } };
+  }
+  function sniffVideo(bytes) {
+    if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return bytes.toString("ascii", 8, 10) === "qt" ? "video/quicktime" : "video/mp4";
+    if (bytes.length >= 4 && bytes[0] === 26 && bytes[1] === 69 && bytes[2] === 223 && bytes[3] === 163) return "video/webm";
+    if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 11) === "AVI") return "video/x-msvideo";
+    return void 0;
+  }
+  function sniffAudio(bytes) {
+    if (bytes.length >= 3 && bytes.toString("ascii", 0, 3) === "ID3") return "audio/mpeg";
+    if (bytes.length >= 2 && bytes[0] === 255 && (bytes[1] & 246) === 240) return "audio/aac";
+    if (bytes.length >= 2 && bytes[0] === 255 && (bytes[1] & 224) === 224) return "audio/mpeg";
+    if (bytes.length >= 12 && bytes.toString("ascii", 0, 4) === "RIFF" && bytes.toString("ascii", 8, 12) === "WAVE") return "audio/wav";
+    if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") return "audio/mp4";
+    if (bytes.length >= 4 && bytes.toString("ascii", 0, 4) === "OggS") return "audio/ogg";
+    if (bytes.length >= 4 && bytes.toString("ascii", 0, 4) === "fLaC") return "audio/flac";
+    return void 0;
+  }
 
   // src/service.js
   var settingsProperties = {
@@ -18241,7 +18518,31 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       },
       required: ["prompt"],
       additionalProperties: false
-    }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } }
+    }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+    { name: "onethingai_video", description: "\u901A\u8FC7 OneThingAI\uFF08Seedance 2.0 Fast\uFF09\u751F\u6210\u89C6\u9891\uFF1A\u6587\u751F\u89C6\u9891\u3001\u9996\u5E27/\u9996\u5C3E\u5E27\u751F\u89C6\u9891\u3001\u53C2\u8003\u56FE/\u89C6\u9891/\u97F3\u9891\u751F\u89C6\u9891\uFF0C\u53EF\u540C\u6B65\u751F\u6210\u58F0\u97F3\u3002\u4F1A\u521B\u5EFA\u4E00\u4E2A\u4ED8\u8D39\u4EFB\u52A1\u5E76\u7B49\u5F85\u6700\u591A videoWaitSeconds \u79D2\uFF1B\u672A\u5B8C\u6210\u65F6\u8FD4\u56DE\u4EFB\u52A1 ID\uFF0C\u4E4B\u540E\u7528 onethingai_video_status \u7EE7\u7EED\u67E5\u8BE2\uFF0C\u4E0D\u8981\u91CD\u65B0\u521B\u5EFA\u3002\u4F1A\u6D88\u8017 OneThingAI API \u989D\u5EA6\u3002", inputSchema: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", minLength: 1, description: "\u89C6\u9891\u5185\u5BB9\u63CF\u8FF0\u3002\u652F\u6301\u4E2D\u6587\u3001\u82F1\u6587\u3001\u65E5\u8BED\u3001\u5370\u5C3C\u8BED\u3001\u897F\u73ED\u7259\u8BED\u3001\u8461\u8404\u7259\u8BED\u3002" },
+        first_frame: { type: "string", description: "\u9996\u5E27\u56FE\u7247\uFF1A\u672C\u673A\u56FE\u7247\u5B8C\u6574\u8DEF\u5F84\u3001file://\u3001https:// \u94FE\u63A5\u3001asset://\u7D20\u6750ID \u6216 data URL\u3002" },
+        last_frame: { type: "string", description: "\u5C3E\u5E27\u56FE\u7247\uFF08\u9700\u540C\u65F6\u7ED9 first_frame\uFF09\uFF0C\u683C\u5F0F\u540C first_frame\u3002" },
+        reference_images: { type: "array", items: { type: "string" }, description: "\u53C2\u8003\u56FE\u7247\uFF08\u591A\u6A21\u6001\u53C2\u8003\u751F\u89C6\u9891\uFF09\uFF0C\u683C\u5F0F\u540C first_frame\u3002\u4E0D\u80FD\u4E0E\u9996\u5E27/\u5C3E\u5E27\u540C\u65F6\u4F7F\u7528\u3002" },
+        reference_videos: { type: "array", items: { type: "string" }, description: "\u53C2\u8003\u89C6\u9891\uFF1A\u672C\u673A\u89C6\u9891\u5B8C\u6574\u8DEF\u5F84\uFF08MP4/MOV/WebM/AVI\uFF0C\u226450 MB\uFF09\u3001file://\u3001https:// \u94FE\u63A5\u3001asset://\u7D20\u6750ID \u6216 data URL\u3002" },
+        reference_audios: { type: "array", items: { type: "string" }, description: "\u53C2\u8003\u97F3\u9891\uFF1A\u672C\u673A\u97F3\u9891\u5B8C\u6574\u8DEF\u5F84\uFF08MP3/WAV/M4A/AAC/OGG/FLAC\uFF0C\u226450 MB\uFF09\u3001file://\u3001https:// \u94FE\u63A5\u3001asset://\u7D20\u6750ID \u6216 data URL\u3002" },
+        resolution: { type: "string", enum: ["480p", "720p"], description: "\u9ED8\u8BA4 720p\uFF1B\u4E0D\u652F\u6301 1080p\u3002" },
+        ratio: { type: "string", enum: ["16:9", "4:3", "1:1", "3:4", "9:16", "21:9", "adaptive"], description: "\u9ED8\u8BA4 adaptive\uFF08\u6839\u636E\u8F93\u5165\u81EA\u52A8\u9009\u62E9\uFF09\u3002" },
+        duration: { type: "integer", description: "\u65F6\u957F\uFF08\u79D2\uFF09\uFF1A4 \u5230 15\uFF0C\u6216 -1 \u8868\u793A\u667A\u80FD\u65F6\u957F\u3002" },
+        generate_audio: { type: "boolean", description: "\u662F\u5426\u751F\u6210\u6709\u58F0\u89C6\u9891\uFF0C\u9ED8\u8BA4 true\u3002" },
+        watermark: { type: "boolean", description: "\u662F\u5426\u52A0\u6C34\u5370\uFF0C\u9ED8\u8BA4 false\u3002" },
+        return_last_frame: { type: "boolean", description: "\u662F\u5426\u8FD4\u56DE\u5C3E\u5E27\u56FE\u7247\uFF0C\u9ED8\u8BA4 false\u3002" },
+        web_search: { type: "boolean", description: "\u662F\u5426\u5141\u8BB8\u8054\u7F51\u641C\u7D22\u8F85\u52A9\u751F\u6210\u3002" },
+        safety_identifier: { type: "string", description: "\u7EC8\u7AEF\u7528\u6237\u6807\u8BC6\uFF08\u5EFA\u8BAE\u54C8\u5E0C\u503C\uFF09\uFF0C\u534F\u52A9\u5B89\u5168\u68C0\u6D4B\u3002" },
+        wait_seconds: { type: "integer", minimum: 0, maximum: 280, description: "\u672C\u6B21\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF0C\u9ED8\u8BA4\u7528\u914D\u7F6E\u4E2D\u7684 videoWaitSeconds\u3002" }
+      },
+      required: ["prompt"],
+      additionalProperties: false
+    }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
+    { name: "onethingai_video_status", description: "\u67E5\u8BE2 OneThingAI \u89C6\u9891\u4EFB\u52A1\u3002\u6700\u591A\u7B49\u5F85 wait_seconds \u79D2\uFF08\u9ED8\u8BA4 videoWaitSeconds\uFF09\uFF1B\u5B8C\u6210\u540E\u4E0B\u8F7D\u89C6\u9891\u5E76\u8FD4\u56DE\u94FE\u63A5\u3002\u67E5\u8BE2\u4E0D\u4F1A\u91CD\u590D\u8BA1\u8D39\u3002", inputSchema: { type: "object", properties: { task_id: { type: "string", minLength: 1 }, wait_seconds: { type: "integer", minimum: 0, maximum: 280 } }, required: ["task_id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
+    { name: "onethingai_video_cancel", description: "\u53D6\u6D88\u4ECD\u5728\u6392\u961F\uFF08queued\uFF09\u7684 OneThingAI \u89C6\u9891\u4EFB\u52A1\uFF1B\u6B63\u5728\u751F\u6210\uFF08running\uFF09\u7684\u4EFB\u52A1\u4E0D\u80FD\u53D6\u6D88\u3002\u53EA\u5728\u7528\u6237\u660E\u786E\u8981\u6C42\u53D6\u6D88\u65F6\u8C03\u7528\u3002", inputSchema: { type: "object", properties: { task_id: { type: "string", minLength: 1 } }, required: ["task_id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } }
   ];
   var KEY_SOURCES = {
     environment: "\u73AF\u5883\u53D8\u91CF ONETHINGAI_API_KEY",
@@ -18249,7 +18550,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     configFile: "\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey",
     legacyKeyFile: "\u65E7\u7248\u5BC6\u94A5\u6587\u4EF6 api-key"
   };
-  function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor } = {}) {
+  function createService({ settings = new SettingsStore(), getKey, fetchImpl, openFile = openInEditor, sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), clock = () => Date.now(), pollIntervalMs = 1e4 } = {}) {
     const findKey = async () => {
       const found = getKey ? await getKey() : await resolveApiKey({ directory: settings.directory, store: settings });
       return typeof found === "string" || found === void 0 ? { value: found, source: found ? "custom" : void 0 } : found;
@@ -18299,6 +18600,105 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       const loaded = await Promise.all(sources.map((value) => loadImageInput(value, { fetchImpl })));
       return loaded.length === 1 ? { ...rest, image: loaded[0] } : { ...rest, images: loaded };
     }
+    async function videoContext() {
+      await settings.addMissingFields?.().catch(() => {
+      });
+      const config = await settings.read();
+      const model = config.enabledVideoModels[0];
+      if (!model) throw new Error("\u89C6\u9891\u751F\u6210\u5DF2\u5173\u95ED\uFF08enabledVideoModels \u4E3A\u7A7A\uFF09\u3002\u53EF\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u542F\u7528 doubao-seedance-2-0-fast-260128\u3002");
+      const { value: key } = await findKey();
+      if (!key) throw new Error(`\u5C1A\u672A\u914D\u7F6E OneThingAI API Key\u3002\u8BF7\u5148\u8C03\u7528 onethingai_setup\uFF0C\u7136\u540E\u7531\u7528\u6237\u628A API Key \u7C98\u8D34\u5230 ${settings.path} \u7684 apiKey \u4E2D\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u7C98\u8D34\u5230\u804A\u5929\u4E2D\u3002`);
+      const http = new HttpExecutor({ fetchImpl });
+      const url = resolveEndpoints(config).videoTasks;
+      const send = (request) => http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request.parse });
+      return { config, model, key, url, send };
+    }
+    function videoFailure(error, key, debugs, config) {
+      const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : "OneThingAI \u89C6\u9891\u8BF7\u6C42\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u53C2\u6570\u3001\u5BC6\u94A5\u6743\u9650\u548C\u4E0A\u6E38\u670D\u52A1\u3002");
+      failure.code = error.code;
+      failure.status = error.status;
+      const records = [...debugs, error.details].filter(Boolean);
+      failure.details = config.developerMode && records.length ? redactSecretValues(records.map((record) => sanitizeDebug(record, { maxStringLength: 2e5 })), [key]) : void 0;
+      return failure;
+    }
+    async function waitForVideo(ctx, taskId, waitSeconds, debugs) {
+      const deadline = clock() + waitSeconds * 1e3;
+      let task;
+      let checks = 0;
+      for (; ; ) {
+        const { result, debug } = await ctx.send(buildVideoStatusRequest(taskId, ctx.url));
+        checks++;
+        task = result;
+        if (debug) debugs.splice(1, debugs.length - 1, { ...debug, label: `\u67E5\u8BE2\u4EFB\u52A1\u72B6\u6001\uFF08\u7B2C ${checks} \u6B21\uFF09` });
+        if (isFinished(task) || clock() + pollIntervalMs > deadline) break;
+        await sleep(pollIntervalMs);
+      }
+      return task;
+    }
+    function waitFrom(args, config) {
+      const value = args.wait_seconds ?? config.videoWaitSeconds;
+      if (!Number.isInteger(value) || value < 0 || value > 280) throw new Error("wait_seconds \u5FC5\u987B\u662F 0 \u5230 280 \u4E4B\u95F4\u7684\u6574\u6570");
+      return value;
+    }
+    async function prepareVideoInputs(args) {
+      const options = { fetchImpl };
+      const one = (value, kind) => value === void 0 ? void 0 : loadMediaForVideo(value, kind, options);
+      const many = (value, kind) => value === void 0 ? void 0 : Promise.all((Array.isArray(value) ? value : [value]).map((item) => loadMediaForVideo(item, kind, options)));
+      return {
+        ...args,
+        first_frame: await one(args.first_frame, "image"),
+        last_frame: await one(args.last_frame, "image"),
+        reference_images: await many(args.reference_images, "image"),
+        reference_videos: await many(args.reference_videos, "video"),
+        reference_audios: await many(args.reference_audios, "audio")
+      };
+    }
+    async function runVideo(args) {
+      const ctx = await videoContext();
+      const waitSeconds = waitFrom(args, ctx.config);
+      const { wait_seconds, ...input } = args;
+      const request = buildCreateVideoRequest(await prepareVideoInputs(input), ctx.url, ctx.model);
+      const debugs = [];
+      let created;
+      try {
+        const { result, debug } = await ctx.send(request);
+        created = result;
+        if (debug) debugs.push({ ...debug, label: "\u521B\u5EFA\u89C6\u9891\u4EFB\u52A1" });
+      } catch (error) {
+        throw videoFailure(error, ctx.key, debugs, ctx.config);
+      }
+      return finishVideo(ctx, created.taskId, waitSeconds, debugs, { created: true });
+    }
+    async function runVideoStatus(args) {
+      const ctx = await videoContext();
+      return finishVideo(ctx, args.task_id, waitFrom(args, ctx.config), [], { created: false });
+    }
+    async function finishVideo(ctx, taskId, waitSeconds, debugs, extra) {
+      if (!debugs.length) debugs.push(null);
+      let task;
+      try {
+        task = await waitForVideo(ctx, taskId, waitSeconds, debugs);
+      } catch (error) {
+        if (extra.created) error.message = `\u89C6\u9891\u4EFB\u52A1\u5DF2\u521B\u5EFA\uFF08\u4EFB\u52A1 ID\uFF1A${taskId}\uFF09\uFF0C\u4F46\u67E5\u8BE2\u72B6\u6001\u5931\u8D25\uFF1A${error.message}\u3002\u7A0D\u540E\u53EF\u7528 onethingai_video_status \u7EE7\u7EED\u67E5\u8BE2\uFF0C\u4E0D\u8981\u91CD\u65B0\u521B\u5EFA\u3002`, error.userFacing = true;
+        throw videoFailure(error, ctx.key, debugs.filter(Boolean), ctx.config);
+      }
+      if (task.status === "failed") {
+        const error = new Error(`\u89C6\u9891\u751F\u6210\u5931\u8D25\uFF1A${task.error?.message || "\u4E0A\u6E38\u6CA1\u6709\u7ED9\u51FA\u539F\u56E0"}\uFF08\u4EFB\u52A1 ID\uFF1A${taskId}\uFF09`);
+        error.userFacing = true;
+        error.code = "VIDEO_FAILED";
+        throw videoFailure(error, ctx.key, debugs.filter(Boolean), ctx.config);
+      }
+      const output = redactSecretValues({ model: ctx.model, ...extra, task, debug: debugs.filter(Boolean) }, [ctx.key]);
+      return { config: ctx.config, output };
+    }
+    async function runVideoCancel(args) {
+      const ctx = await videoContext();
+      try {
+        return (await ctx.send(buildVideoCancelRequest(args.task_id, ctx.url))).result;
+      } catch (error) {
+        throw videoFailure(error, ctx.key, [], ctx.config);
+      }
+    }
     async function runImage(args) {
       await settings.addMissingFields?.().catch(() => {
       });
@@ -18328,6 +18728,10 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       /** MCP content for a tool call: images shown inline, dev-mode log appended. */
       async respond(name, args = {}) {
         try {
+          if (name === "onethingai_video" || name === "onethingai_video_status") {
+            const { config: config2, output: output2 } = name === "onethingai_video" ? await runVideo(args) : await runVideoStatus(args);
+            return await presentVideoResult(output2, { saveToFolder: config2.saveToFolder, saveFolder: config2.saveFolder, tempFolder: config2.tempFolder, developerMode: config2.developerMode, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
+          }
           if (name !== "onethingai_image") return [{ type: "text", text: JSON.stringify(await this.call(name, args)) }];
           const { config, output } = await runImage(args);
           return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
@@ -18378,6 +18782,9 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
           };
         }
         if (name === "onethingai_update_settings") return settings.update(args);
+        if (name === "onethingai_video") return (await runVideo(args)).output;
+        if (name === "onethingai_video_status") return (await runVideoStatus(args)).output;
+        if (name === "onethingai_video_cancel") return runVideoCancel(args);
         if (name !== "onethingai_image") throw new Error("\u672A\u77E5 OneThingAI \u5DE5\u5177");
         return (await runImage(args)).output;
       }
@@ -18385,7 +18792,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.6.2" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.7.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status and never create the task again. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

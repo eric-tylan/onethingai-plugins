@@ -35,7 +35,7 @@ codex plugin add onethingai-image-generation@personal-onethingai
 
 不需要打开终端，在对话里完成：
 
-1. 新建对话，输入：**@OneThingAI 图像生成 设置 OneThingAI**
+1. 新建对话，输入：**设置 OneThingAI**（也可以 @OneThingAI 图像生成）
 2. 插件会自动创建配置文件，并用记事本（Windows）或 TextEdit（Mac）打开它。
 3. 找到这一行：`"apiKey": ""`，把你的 OneThingAI API Key 粘贴到两个英文引号中间，保存文件。
 4. 回到对话回复"好了"，插件会检查是否设置成功。
@@ -46,14 +46,18 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 ## 日常使用
 
-在对话中 @OneThingAI 图像生成，然后用平常的话描述你想要的图片。例如：
+用平常的话描述你想要的图片就行，**不一定要 @ 插件**。只要在话里提到 OneThingAI，Codex 就会使用本插件。例如：
 
-- **生成图片**：画一只在月光下跳舞的小猫，水彩风格
-- **修改图片**（先在对话里附上图片）：在这张图右下角加上 "AI GENERATED" 的浅灰色水印，其他不要改
-- **多张图片一起改**：把这两张图里的人物放到同一张海报上
+- **生成图片**：用 OneThingAI 画一只在月光下跳舞的小猫，水彩风格
+- **修改图片**（先在对话里附上图片）：用 OneThingAI 在这张图右下角加上 "AI GENERATED" 的浅灰色水印，其他不要改
+- **多张图片一起改**：用 OneThingAI 把这两张图里的人物放到同一张海报上
 - **指定模型**：用 GIM3P4K 把这三张图融合成一张
 - **Seedream 透明背景**：用 Seedream 生成一个透明背景的咖啡杯图标
 - **Seedream 图层拆分**：用 Seedream 把这张海报拆成图层，并识别上面的文字
+
+**想连 OneThingAI 都不用说？** 打开"默认使用 OneThingAI"（设置 `preferForAllImages` 为 `true`，例如说"以后图片都用 OneThingAI 处理"）。之后所有画图、改图的请求都会默认交给本插件；你明确说用别的工具时除外。
+
+当然，@OneThingAI 图像生成 也可以，这是最明确的方式。
 
 修改图片时，直接在对话里附上图片即可，也可以给图片链接。用插件刚生成的图片也能接着修改。
 
@@ -77,11 +81,11 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 **方法一：直接在对话里说**，例如：
 
-- @OneThingAI 图像生成 把默认模型改成 GIM3P4K
-- @OneThingAI 图像生成 永久保存我生成的图片
-- @OneThingAI 图像生成 开启开发者模式
+- 把 OneThingAI 的默认模型改成 GIM3P4K
+- OneThingAI 生成的图片帮我永久保存
+- 开启 OneThingAI 的开发者模式
 
-**方法二：打开配置文件修改**。在对话里说 **@OneThingAI 图像生成 我想配置设置**，插件会打开配置文件，并在对话中列出当前的设置。改完保存即可，不需要重启。
+**方法二：打开配置文件修改**。在对话里说 **我想配置 OneThingAI 的设置**，插件会打开配置文件，并在对话中列出当前的设置。改完保存即可，不需要重启。
 
 常用设置：
 
@@ -94,7 +98,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 | `saveFolder` | 见上表 | 永久保存的文件夹 |
 | `tempFolder` | 见上表 | 临时存放的文件夹 |
 | `developerMode` | `false` | 开发者模式（见下文） |
-| `preferForAllImages` | `false` | 为 `true` 时，没有指定工具的图片请求也默认交给本插件 |
+| `preferForAllImages` | `false` | 为 `true` 时，不提 OneThingAI 的图片请求也默认交给本插件 |
 
 配置文件开头的"_说明"里也写了每一项的含义。接口地址等其他设置一般不需要修改。
 
@@ -117,11 +121,14 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 **插件说没有可用的工具，或者没有反应？**
 完全退出 Codex（Mac 按 Cmd+Q）后重新打开，并新建对话。还不行的话，确认电脑已安装 Node.js 20 或更高版本。
 
+**说了画图，但 Codex 没有用 OneThingAI？**
+在话里提到 OneThingAI（或 @ 插件），或者把 `preferForAllImages` 设为 `true`。
+
 **图片没有显示在对话里？**
 确认 `showImages` 为 `true`；检查保存文件夹的路径是否只包含英文、没有空格。图片文件仍会在临时或永久文件夹中。
 
 **提示配置文件格式有误？**
-通常是少了英文引号或逗号。按提示的行号检查，或者直接说"@OneThingAI 图像生成 我想配置设置"打开文件修改。
+通常是少了英文引号或逗号。按提示的行号检查，或者直接说"我想配置 OneThingAI 的设置"打开文件修改。
 
 **提示 API Key 有误？**
 确认只粘贴了密钥本身，前后没有空格，也没有换行。

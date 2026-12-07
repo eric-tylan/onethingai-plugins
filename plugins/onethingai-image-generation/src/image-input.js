@@ -10,27 +10,28 @@ const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 const EXTENSIONS = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' };
 
 /** Returns { data, contentType, filename, size, source } for one image argument. */
-export async function loadImageInput(value, { fetchImpl = globalThis.fetch, home = homedir() } = {}) {
+export async function loadImageInput(value, { fetchImpl = globalThis.fetch, home = homedir(), maxBytes = MAX_INPUT_IMAGE_BYTES } = {}) {
+  const limit = maxBytes;
   if (typeof value !== 'string' || !value.trim()) throw new Error('图片参数必须是本机文件路径、file:// 链接、https 链接或 data URL');
   const text = value.trim();
   const dataUrl = text.match(DATA_URL);
-  if (dataUrl) return checked(Buffer.from(dataUrl[2].replace(/\s+/g, ''), 'base64'), 'image', 'data URL');
+  if (dataUrl) return checked(Buffer.from(dataUrl[2].replace(/\s+/g, ''), 'base64'), 'image', 'data URL', limit);
   if (/^https:\/\//i.test(text)) {
     if (typeof fetchImpl !== 'function') throw new Error('无法下载图片');
     const response = await fetchImpl(text, { redirect: 'follow', signal: AbortSignal.timeout(60000) });
     if (!response.ok) throw new Error(`下载图片失败（HTTP ${response.status}）：${text}`);
     if (response.url && !/^https:\/\//i.test(response.url)) throw new Error('图片链接被重定向到非 https 地址');
-    if (Number(response.headers?.get?.('content-length')) > MAX_INPUT_IMAGE_BYTES) throw new Error('图片超过 25 MB');
+    if (Number(response.headers?.get?.('content-length')) > limit) throw new Error(`图片超过 ${limit / 1024 / 1024} MB`);
     const name = basename(new URL(response.url || text).pathname) || 'image';
-    return checked(Buffer.from(await response.arrayBuffer()), name, text);
+    return checked(Buffer.from(await response.arrayBuffer()), name, text, limit);
   }
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && !/^file:\/\//i.test(text)) throw new Error('图片链接只支持 https:// 或 file://');
   const path = toLocalPath(text, home);
   let info;
   try { info = await stat(path); } catch { throw new Error(`找不到图片文件：${path}`); }
   if (!info.isFile()) throw new Error(`不是文件：${path}`);
-  if (info.size > MAX_INPUT_IMAGE_BYTES) throw new Error('图片超过 25 MB');
-  return checked(await readFile(path), basename(path), path);
+  if (info.size > limit) throw new Error(`图片超过 ${limit / 1024 / 1024} MB`);
+  return checked(await readFile(path), basename(path), path, limit);
 }
 
 function toLocalPath(text, home) {
@@ -42,9 +43,9 @@ function toLocalPath(text, home) {
 }
 
 // Only real PNG/JPEG/WebP/GIF bytes are ever uploaded, whatever the path or server claims.
-function checked(bytes, name, source) {
+function checked(bytes, name, source, limit = MAX_INPUT_IMAGE_BYTES) {
   if (!bytes.length) throw new Error('图片文件是空的');
-  if (bytes.length > MAX_INPUT_IMAGE_BYTES) throw new Error('图片超过 25 MB');
+  if (bytes.length > limit) throw new Error(`图片超过 ${limit / 1024 / 1024} MB`);
   const contentType = sniff(bytes);
   if (!contentType) throw new Error(`不是支持的图片格式（PNG、JPEG、WebP、GIF）：${source}`);
   const base = String(name).replace(/\.[^.]*$/, '') || 'image';

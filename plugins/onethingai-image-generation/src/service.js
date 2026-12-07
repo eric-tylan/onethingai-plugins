@@ -1,6 +1,6 @@
 import { createOneThingAIPlugin } from './plugin.js';
 import { MODEL_IDS, CONFIG_SCHEMA, resolveEndpoints } from './config.js';
-import { MODEL_MAP } from './models.js';
+import { MODEL_MAP, SEEDREAM_MAX_IMAGE_BYTES } from './models.js';
 import { SettingsStore, resolveApiKey } from './settings.js';
 import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
@@ -25,11 +25,13 @@ export const TOOL_DEFINITIONS = [
       model: settingsProperties.defaultModel,
       operation: { type: 'string', enum: ['generate', 'edit', 'compose', 'references', 'transparent', 'layers', 'ocr'], default: 'generate' },
       prompt: { type: 'string', minLength: 1 },
-      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '要编辑或参考的图片，可传一张或多张（数组）。OIM25FE、GIM3P4K：优先用本机图片文件的完整路径（用户附加的图片、之前结果的 savedTo/tempFile），也可用 file://、https:// 链接或 data:image/...;base64，插件会读取图片并作为文件上传。Seedream：只接受可公开访问的 https:// 图片链接。' },
+      image: { oneOf: [{ type: 'string' }, { type: 'array', minItems: 1, items: { type: 'string' } }], description: '要编辑或参考的图片，可传一张或多张（数组）。可用本机图片文件的完整路径（用户附加的图片、之前结果的 savedTo/tempFile）、file://、https:// 链接或 data:image/...;base64。OIM25FE、GIM3P4K：插件读取图片并作为文件上传（每张最大 25 MB）。Seedream：https 链接和 data URL 原样发送，本机文件转换为 data URL（最多 10 张，每张最大 30 MB；图层拆分只能一张 PNG 或 JPEG）。' },
       images: { type: 'array', minItems: 1, items: { type: 'string' }, description: 'OIM25FE、GIM3P4K 的多张图片，按顺序排列（也可直接给 image 传数组）；每项格式同 image。Seedream 不使用此字段。' },
       size: { type: 'string' }, quality: { type: 'string' }, aspect_ratio: { type: 'string' }, seed: { type: 'integer' },
       output_format: { type: 'string' }, background: { type: 'string' }, response_format: { type: 'string' }, watermark: { type: 'boolean' },
-      layer_decomposition_options: { type: 'object' },
+      layer_decomposition_options: { type: 'object', description: 'Seedream 图层拆分选项：max_images（2-100，默认 30，含底图）、text_recognition（OCR）。' },
+      optimize_prompt_options: { type: 'object', description: 'Seedream 提示词优化：{ "mode": "standard" }。' },
+      safety_identifier: { type: 'string', maxLength: 64, description: 'Seedream：终端用户固定且唯一的英文标识（可用哈希值）。' },
     }, required: ['prompt'], additionalProperties: false,
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
 ];
@@ -77,10 +79,13 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
 
   // Edit endpoints need an uploaded file, so paths and links become image bytes here.
   async function prepareImages(input, modelId) {
-    // Seedream takes https image links only; its adapter checks them.
+    // Seedream takes https links and data URLs as they are; local files are read and sent as data URLs.
     if (modelId === MODEL_IDS.SEEDREAM_55) {
-      if (input.images !== undefined) throw new Error('Seedream 请用 image 传图片链接（可传数组），不使用 images。');
-      return input;
+      if (input.images !== undefined) throw new Error('Seedream 请用 image 传图片（可传数组），不使用 images。');
+      if (input.image === undefined) return input;
+      const passThrough = (value) => typeof value === 'string' && /^(https:\/\/|data:image\/)/i.test(value.trim());
+      const convert = (value) => passThrough(value) ? value : loadImageInput(value, { fetchImpl, maxBytes: SEEDREAM_MAX_IMAGE_BYTES });
+      return { ...input, image: Array.isArray(input.image) ? await Promise.all(input.image.map(convert)) : await convert(input.image) };
     }
     // OIM and GIM models upload image bytes; image and images together form the ordered list.
     const sources = [input.image, input.images].flatMap(value => value === undefined ? [] : Array.isArray(value) ? value : [value]);

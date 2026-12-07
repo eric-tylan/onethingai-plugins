@@ -107,40 +107,82 @@ function provisionalGimParse(payload) {
   return normalizeImageData(data, { raw: parsed, provisional: true });
 }
 
-const SEEDREAM_URL_ONLY = 'Seedream 只接受可公开访问的 https:// 图片链接，不能使用本机文件或 base64 数据。要用本机图片，请改用 OIM25FE 或 GIM3P4K（它们会直接上传图片）。';
-const isHttpsUrl = (value) => typeof value === 'string' && /^https:\/\/\S+$/i.test(value.trim());
+const SEEDREAM_MAX_IMAGES = 10;
+export const SEEDREAM_MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+const SEEDREAM_DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
+const SEEDREAM_IMAGE_RULE = 'Seedream 的 image 只接受可访问的 https:// 图片链接，或带 data URL 前缀的 Base64（data:image/png;base64,...）。本机图片文件会由插件自动转换。';
+
+// One Seedream image: https link, data URL, or a loaded image { data, contentType } (sent as a data URL).
+function seedreamImage(value) {
+  if (value && typeof value === 'object' && value.data) {
+    const bytes = value.size ?? value.data.length;
+    if (bytes > SEEDREAM_MAX_IMAGE_BYTES) throw new Error('Seedream 单张图片最多 30 MB');
+    return { body: `data:${value.contentType};base64,${Buffer.from(value.data).toString('base64')}`, mediaType: value.contentType, debug: imageMetadata(value) };
+  }
+  if (typeof value !== 'string') throw new Error(SEEDREAM_IMAGE_RULE);
+  const text = value.trim();
+  const data = text.match(SEEDREAM_DATA_URL);
+  if (data) {
+    const bytes = Math.floor(data[2].replace(/\s+/g, '').length * 3 / 4);
+    if (bytes > SEEDREAM_MAX_IMAGE_BYTES) throw new Error('Seedream 单张图片最多 30 MB');
+    const mediaType = data[1].toLowerCase();
+    return { body: text, mediaType, debug: { mediaType, bytes, content: '[image bytes omitted]', source: 'data URL' } };
+  }
+  if (/^https:\/\/\S+$/i.test(text)) return { body: text, mediaType: undefined, debug: text };
+  throw new Error(SEEDREAM_IMAGE_RULE);
+}
 
 class SeedreamAdapter {
   id = MODEL_IDS.SEEDREAM_55;
   displayName = 'Seedream 5.5（豆包）';
-  description = '支持文本生成图像、多参考图生成、透明背景、图层拆分及文字识别（OCR）。';
+  description = '支持文本生成图像、多参考图生成（最多 10 张）、透明背景、图层拆分及文字识别（OCR）。图片可用 https 链接或 data URL Base64。';
   operations = Object.freeze({ generate: '文本生成图像', references: '参考图生成', transparent: '透明背景图像生成', layers: '图层拆分', ocr: '图层拆分与文字识别' });
 
   buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
-    const body = { model: this.id, prompt: requireString(input.prompt, 'prompt') };
-    if (input.image !== undefined) {
-      if (Array.isArray(input.image)) {
-        if (!input.image.length) throw new Error('image 数组不能为空');
-        if (!input.image.every(isHttpsUrl)) throw new Error(SEEDREAM_URL_ONLY);
-        body.image = [...input.image];
-      } else {
-        if (!isHttpsUrl(input.image)) throw new Error(SEEDREAM_URL_ONLY);
-        body.image = input.image;
-      }
-    }
-    for (const key of ['size', 'output_format', 'background', 'response_format', 'watermark']) if (input[key] !== undefined) body[key] = input[key];
-    if (operation === 'transparent') {
-      body.output_format ??= 'png'; body.background ??= 'transparent'; body.response_format ??= 'url';
-    }
-    if (operation === 'layers' || operation === 'ocr') {
-      body.layer_decomposition = true;
-      if (input.layer_decomposition_options) body.layer_decomposition_options = { ...input.layer_decomposition_options };
-      if (operation === 'ocr') body.layer_decomposition_options = { ...(body.layer_decomposition_options || {}), text_recognition: true };
-    }
     if (!['generate', 'references', 'transparent', 'layers', 'ocr'].includes(operation)) throw new Error(`Seedream 5.5 不支持操作: ${operation}`);
-    if (operation === 'references' && body.image === undefined) throw new Error('参考图生成需要 image URL');
-    if ((operation === 'layers' || operation === 'ocr') && body.image === undefined) throw new Error('图层拆分需要 image URL');
-    return { url: urls.seedreamGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
+    const layers = operation === 'layers' || operation === 'ocr';
+    const body = { model: this.id };
+    const debugBody = { model: this.id };
+    // The prompt is required for image generation; for layer decomposition it is an optional intent.
+    if (layers) { if (input.prompt !== undefined && String(input.prompt).trim()) body.prompt = debugBody.prompt = String(input.prompt); }
+    else body.prompt = debugBody.prompt = requireString(input.prompt, 'prompt');
+
+    let images = [];
+    if (input.image !== undefined) {
+      const list = Array.isArray(input.image) ? input.image : [input.image];
+      if (!list.length) throw new Error('image 数组不能为空');
+      images = list.map(seedreamImage);
+      body.image = Array.isArray(input.image) ? images.map((image) => image.body) : images[0].body;
+      debugBody.image = Array.isArray(input.image) ? images.map((image) => image.debug) : images[0].debug;
+    }
+    if (layers) {
+      if (images.length !== 1) throw new Error('图层拆分需要且只能有一张图片（PNG 或 JPEG）');
+      if (images[0].mediaType && !['image/png', 'image/jpeg'].includes(images[0].mediaType)) throw new Error('图层拆分只支持 PNG 或 JPEG 图片');
+      if (input.background !== undefined) throw new Error('图层拆分请求不能设置 background');
+    } else if (images.length > SEEDREAM_MAX_IMAGES) throw new Error(`Seedream 图片生成最多支持 ${SEEDREAM_MAX_IMAGES} 张参考图`);
+    if (operation === 'references' && !images.length) throw new Error('参考图生成需要 image');
+
+    for (const key of ['size', 'output_format', 'background', 'response_format', 'watermark', 'safety_identifier']) if (input[key] !== undefined) body[key] = input[key];
+    if (operation === 'transparent') { body.output_format ??= 'png'; body.background ??= 'transparent'; body.response_format ??= 'url'; }
+    if (body.output_format !== undefined && !['png', 'jpeg'].includes(body.output_format)) throw new Error('output_format 只能是 png 或 jpeg');
+    if (body.background !== undefined && !['auto', 'transparent', 'opaque'].includes(body.background)) throw new Error('background 只能是 auto、transparent 或 opaque');
+    if (body.background === 'transparent' && body.output_format === 'jpeg') throw new Error('透明背景需要 output_format 为 png');
+    if (body.response_format !== undefined && !['url', 'b64_json'].includes(body.response_format)) throw new Error('response_format 只能是 url 或 b64_json');
+    if (body.safety_identifier !== undefined && (typeof body.safety_identifier !== 'string' || body.safety_identifier.length > 64)) throw new Error('safety_identifier 必须是不超过 64 个字符的字符串');
+    if (input.optimize_prompt_options !== undefined) {
+      const mode = input.optimize_prompt_options?.mode ?? 'standard';
+      if (mode !== 'standard') throw new Error('optimize_prompt_options.mode 目前只能是 standard');
+      body.optimize_prompt_options = { mode };
+    }
+    if (layers) {
+      body.layer_decomposition = true;
+      const options = { ...(input.layer_decomposition_options || {}) };
+      if (operation === 'ocr') options.text_recognition = true;
+      if (options.max_images !== undefined && (!Number.isInteger(options.max_images) || options.max_images < 2 || options.max_images > 100)) throw new Error('layer_decomposition_options.max_images 必须是 2 到 100 之间的整数');
+      if (Object.keys(options).length) body.layer_decomposition_options = options;
+    }
+    for (const key of Object.keys(body)) if (!(key in debugBody)) debugBody[key] = body[key];
+    return { url: urls.seedreamGenerations, method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), debugBody, parse: (payload) => normalizeSeedreamResponse(payload) };
   }
 }
 

@@ -1,6 +1,6 @@
 # OneThingAI 图像生成
 
-版本 0.6.1 提供本地 MCP 工具和图片路由 Skill。
+版本 0.6.2 提供本地 MCP 工具和图片路由 Skill。
 
 - `onethingai_setup`：首次设置。创建本机配置文件 `config.json`（不存在时）并在文本编辑器中打开，由用户把 API Key 粘贴进去。
 - `onethingai_get_settings`：查看默认模型、启用模型、Dev Mode、默认图片工具偏好、配置文件位置和密钥配置状态。
@@ -17,4 +17,4 @@
 
 需要 Node.js 20+。仓库已包含打包的 MCP 服务，安装使用不需要 npm install。开发时执行 `npm ci --ignore-scripts`、`npm run build`、`npm test`。
 
-模型参数和真实 API 响应尚未全面验证，测试使用模拟响应。OIM25FE、GIM3P4K（Gemini）编辑可传一张或多张图片：本机图片文件的完整路径、file:// 或 https:// 链接、data URL，插件读取后作为文件上传（只接受 PNG、JPEG、WebP、GIF，最大 25 MB）。Seedream 只接受可公开访问的 https:// 图片链接。具体安装、更新和限制见仓库根目录 README。
+模型参数和真实 API 响应尚未全面验证，测试使用模拟响应。OIM25FE、GIM3P4K（Gemini）编辑可传一张或多张图片：本机图片文件的完整路径、file:// 或 https:// 链接、data URL，插件读取后作为文件上传（只接受 PNG、JPEG、WebP、GIF，最大 25 MB）。Seedream 5.5 的 image 可传一张或多张：https 链接、data URL Base64 或本机图片（转换为 data URL），最多 10 张、每张最大 30 MB；图层拆分只能一张 PNG 或 JPEG。具体安装、更新和限制见仓库根目录 README。

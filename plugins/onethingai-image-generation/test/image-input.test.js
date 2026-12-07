@@ -76,17 +76,55 @@ test('GIM3P4K compose uploads several local files in order', async t => {
   assert.deepEqual(files.map(f => f.type), ['image/png', 'image/jpeg']);
 });
 
-test('Seedream accepts only https image links; local files and data URLs are refused before sending', async t => {
+test('Seedream image: https links and data URLs pass through; local files become data URLs; string or array', async t => {
   const sent = [];
-  const { directory, service: s } = await service(t, async (url, init) => { sent.push(JSON.parse(init.body)); return ok({ data: [] }); }, { showImages: false });
-  const local = join(directory, 'ref.png');
-  await writeFile(local, PNG);
-  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image: ['https://cdn.example.com/r1.png', 'https://cdn.example.com/r2.png'] });
-  assert.deepEqual(sent[0].image, ['https://cdn.example.com/r1.png', 'https://cdn.example.com/r2.png']);
-  for (const image of [local, [ 'https://cdn.example.com/r.png', local ], `data:image/png;base64,${PNG.toString('base64')}`]) {
-    await assert.rejects(s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image }), /只接受可公开访问的 https/);
-  }
-  assert.equal(sent.length, 1);
+  const { directory, service: s } = await service(t, async (url, init) => { sent.push(JSON.parse(init.body)); return ok({ data: [] }); }, { showImages: false, developerMode: true });
+  const local = join(directory, 'ref.jpeg');
+  await writeFile(local, JPEG);
+  const dataUrl = `data:image/png;base64,${PNG.toString('base64')}`;
+  const content = await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image: ['https://cdn.example.com/r1.png', dataUrl, local] });
+  assert.deepEqual(sent[0].image, ['https://cdn.example.com/r1.png', dataUrl, `data:image/jpeg;base64,${JPEG.toString('base64')}`]);
+  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'references', prompt: 'x', image: local });
+  assert.equal(sent[1].image, `data:image/jpeg;base64,${JPEG.toString('base64')}`);
+  const log = content.at(-1).text;
+  assert.equal(log.includes(PNG.toString('base64')), false, 'image data is never printed');
+  assert.match(log, /"mediaType": "image\/jpeg"/);
+  assert.match(log, /"bytes": 394131/);
+  assert.match(log, /https:\/\/cdn\.example\.com\/r1\.png/);
+});
+
+test('Seedream rules from the API spec are checked before sending', async t => {
+  let calls = 0;
+  const { directory, service: s } = await service(t, async () => { calls++; return ok({ data: [] }); }, { showImages: false });
+  const gif = join(directory, 'anim.gif');
+  await writeFile(gif, Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(16)]));
+  const seed = (args) => s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', ...args });
+  const eleven = Array.from({ length: 11 }, (_, i) => `https://cdn.example.com/${i}.png`);
+  const cases = [
+    [{ operation: 'references', prompt: 'x', image: eleven }, /最多支持 10 张/],
+    [{ operation: 'layers', image: ['https://cdn.example.com/a.png', 'https://cdn.example.com/b.png'] }, /只能有一张/],
+    [{ operation: 'layers', image: gif }, /PNG 或 JPEG/],
+    [{ operation: 'layers', image: 'https://cdn.example.com/a.png', background: 'auto' }, /不能设置 background/],
+    [{ operation: 'generate', prompt: 'x', background: 'transparent', output_format: 'jpeg' }, /需要 output_format 为 png/],
+    [{ operation: 'generate', prompt: 'x', output_format: 'webp' }, /png 或 jpeg/],
+    [{ operation: 'layers', image: 'https://cdn.example.com/a.png', layer_decomposition_options: { max_images: 1 } }, /2 到 100/],
+    [{ operation: 'generate', prompt: 'x', safety_identifier: 'u'.repeat(65) }, /64/],
+    [{ operation: 'generate', prompt: 'x', optimize_prompt_options: { mode: 'fast' } }, /standard/],
+    [{ operation: 'references', prompt: 'x', image: 'http://insecure.example.com/a.png' }, /https/],
+    [{ operation: 'generate' }, /prompt/],
+  ];
+  for (const [args, message] of cases) await assert.rejects(seed(args), error => message.test(error.message), JSON.stringify(args).slice(0, 80));
+  assert.equal(calls, 0);
+});
+
+test('Seedream layer decomposition: prompt optional, options and new fields sent', async t => {
+  const sent = [];
+  const { service: s } = await service(t, async (url, init) => { sent.push(JSON.parse(init.body)); return ok({ data: [] }); }, { showImages: false });
+  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', operation: 'ocr', image: 'https://cdn.example.com/a.png', size: 'auto', layer_decomposition_options: { max_images: 12 } });
+  assert.deepEqual(sent[0], { model: 'doubao-seedream-5-5-261028', image: 'https://cdn.example.com/a.png', size: 'auto', layer_decomposition: true, layer_decomposition_options: { max_images: 12, text_recognition: true } });
+  await s.respond('onethingai_image', { model: 'doubao-seedream-5-5-261028', prompt: 'a cat', optimize_prompt_options: {}, safety_identifier: 'user-hash-1' });
+  assert.deepEqual(sent[1].optimize_prompt_options, { mode: 'standard' });
+  assert.equal(sent[1].safety_identifier, 'user-hash-1');
 });
 
 test('OIM25FE edit uploads several images in order as image[] parts (image array or images)', async t => {

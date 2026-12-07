@@ -17482,40 +17482,80 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (!Array.isArray(data)) throw new Error("GIM3P4K \u54CD\u5E94\u4E2D\u7684\u56FE\u50CF\u7ED3\u679C\u4E0D\u662F\u6570\u7EC4");
     return normalizeImageData(data, { raw: parsed, provisional: true });
   }
-  var SEEDREAM_URL_ONLY = "Seedream \u53EA\u63A5\u53D7\u53EF\u516C\u5F00\u8BBF\u95EE\u7684 https:// \u56FE\u7247\u94FE\u63A5\uFF0C\u4E0D\u80FD\u4F7F\u7528\u672C\u673A\u6587\u4EF6\u6216 base64 \u6570\u636E\u3002\u8981\u7528\u672C\u673A\u56FE\u7247\uFF0C\u8BF7\u6539\u7528 OIM25FE \u6216 GIM3P4K\uFF08\u5B83\u4EEC\u4F1A\u76F4\u63A5\u4E0A\u4F20\u56FE\u7247\uFF09\u3002";
-  var isHttpsUrl = (value) => typeof value === "string" && /^https:\/\/\S+$/i.test(value.trim());
+  var SEEDREAM_MAX_IMAGES = 10;
+  var SEEDREAM_MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+  var SEEDREAM_DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
+  var SEEDREAM_IMAGE_RULE = "Seedream \u7684 image \u53EA\u63A5\u53D7\u53EF\u8BBF\u95EE\u7684 https:// \u56FE\u7247\u94FE\u63A5\uFF0C\u6216\u5E26 data URL \u524D\u7F00\u7684 Base64\uFF08data:image/png;base64,...\uFF09\u3002\u672C\u673A\u56FE\u7247\u6587\u4EF6\u4F1A\u7531\u63D2\u4EF6\u81EA\u52A8\u8F6C\u6362\u3002";
+  function seedreamImage(value) {
+    if (value && typeof value === "object" && value.data) {
+      const bytes = value.size ?? value.data.length;
+      if (bytes > SEEDREAM_MAX_IMAGE_BYTES) throw new Error("Seedream \u5355\u5F20\u56FE\u7247\u6700\u591A 30 MB");
+      return { body: `data:${value.contentType};base64,${Buffer.from(value.data).toString("base64")}`, mediaType: value.contentType, debug: imageMetadata(value) };
+    }
+    if (typeof value !== "string") throw new Error(SEEDREAM_IMAGE_RULE);
+    const text = value.trim();
+    const data = text.match(SEEDREAM_DATA_URL);
+    if (data) {
+      const bytes = Math.floor(data[2].replace(/\s+/g, "").length * 3 / 4);
+      if (bytes > SEEDREAM_MAX_IMAGE_BYTES) throw new Error("Seedream \u5355\u5F20\u56FE\u7247\u6700\u591A 30 MB");
+      const mediaType = data[1].toLowerCase();
+      return { body: text, mediaType, debug: { mediaType, bytes, content: "[image bytes omitted]", source: "data URL" } };
+    }
+    if (/^https:\/\/\S+$/i.test(text)) return { body: text, mediaType: void 0, debug: text };
+    throw new Error(SEEDREAM_IMAGE_RULE);
+  }
   var SeedreamAdapter = class {
     id = MODEL_IDS.SEEDREAM_55;
     displayName = "Seedream 5.5\uFF08\u8C46\u5305\uFF09";
-    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\uFF08OCR\uFF09\u3002";
+    description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\uFF08\u6700\u591A 10 \u5F20\uFF09\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\uFF08OCR\uFF09\u3002\u56FE\u7247\u53EF\u7528 https \u94FE\u63A5\u6216 data URL Base64\u3002";
     operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", references: "\u53C2\u8003\u56FE\u751F\u6210", transparent: "\u900F\u660E\u80CC\u666F\u56FE\u50CF\u751F\u6210", layers: "\u56FE\u5C42\u62C6\u5206", ocr: "\u56FE\u5C42\u62C6\u5206\u4E0E\u6587\u5B57\u8BC6\u522B" });
     buildRequest(operation, input = {}, urls = DEFAULT_URLS) {
-      const body = { model: this.id, prompt: requireString(input.prompt, "prompt") };
+      if (!["generate", "references", "transparent", "layers", "ocr"].includes(operation)) throw new Error(`Seedream 5.5 \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
+      const layers = operation === "layers" || operation === "ocr";
+      const body = { model: this.id };
+      const debugBody = { model: this.id };
+      if (layers) {
+        if (input.prompt !== void 0 && String(input.prompt).trim()) body.prompt = debugBody.prompt = String(input.prompt);
+      } else body.prompt = debugBody.prompt = requireString(input.prompt, "prompt");
+      let images = [];
       if (input.image !== void 0) {
-        if (Array.isArray(input.image)) {
-          if (!input.image.length) throw new Error("image \u6570\u7EC4\u4E0D\u80FD\u4E3A\u7A7A");
-          if (!input.image.every(isHttpsUrl)) throw new Error(SEEDREAM_URL_ONLY);
-          body.image = [...input.image];
-        } else {
-          if (!isHttpsUrl(input.image)) throw new Error(SEEDREAM_URL_ONLY);
-          body.image = input.image;
-        }
+        const list = Array.isArray(input.image) ? input.image : [input.image];
+        if (!list.length) throw new Error("image \u6570\u7EC4\u4E0D\u80FD\u4E3A\u7A7A");
+        images = list.map(seedreamImage);
+        body.image = Array.isArray(input.image) ? images.map((image) => image.body) : images[0].body;
+        debugBody.image = Array.isArray(input.image) ? images.map((image) => image.debug) : images[0].debug;
       }
-      for (const key of ["size", "output_format", "background", "response_format", "watermark"]) if (input[key] !== void 0) body[key] = input[key];
+      if (layers) {
+        if (images.length !== 1) throw new Error("\u56FE\u5C42\u62C6\u5206\u9700\u8981\u4E14\u53EA\u80FD\u6709\u4E00\u5F20\u56FE\u7247\uFF08PNG \u6216 JPEG\uFF09");
+        if (images[0].mediaType && !["image/png", "image/jpeg"].includes(images[0].mediaType)) throw new Error("\u56FE\u5C42\u62C6\u5206\u53EA\u652F\u6301 PNG \u6216 JPEG \u56FE\u7247");
+        if (input.background !== void 0) throw new Error("\u56FE\u5C42\u62C6\u5206\u8BF7\u6C42\u4E0D\u80FD\u8BBE\u7F6E background");
+      } else if (images.length > SEEDREAM_MAX_IMAGES) throw new Error(`Seedream \u56FE\u7247\u751F\u6210\u6700\u591A\u652F\u6301 ${SEEDREAM_MAX_IMAGES} \u5F20\u53C2\u8003\u56FE`);
+      if (operation === "references" && !images.length) throw new Error("\u53C2\u8003\u56FE\u751F\u6210\u9700\u8981 image");
+      for (const key of ["size", "output_format", "background", "response_format", "watermark", "safety_identifier"]) if (input[key] !== void 0) body[key] = input[key];
       if (operation === "transparent") {
         body.output_format ??= "png";
         body.background ??= "transparent";
         body.response_format ??= "url";
       }
-      if (operation === "layers" || operation === "ocr") {
-        body.layer_decomposition = true;
-        if (input.layer_decomposition_options) body.layer_decomposition_options = { ...input.layer_decomposition_options };
-        if (operation === "ocr") body.layer_decomposition_options = { ...body.layer_decomposition_options || {}, text_recognition: true };
+      if (body.output_format !== void 0 && !["png", "jpeg"].includes(body.output_format)) throw new Error("output_format \u53EA\u80FD\u662F png \u6216 jpeg");
+      if (body.background !== void 0 && !["auto", "transparent", "opaque"].includes(body.background)) throw new Error("background \u53EA\u80FD\u662F auto\u3001transparent \u6216 opaque");
+      if (body.background === "transparent" && body.output_format === "jpeg") throw new Error("\u900F\u660E\u80CC\u666F\u9700\u8981 output_format \u4E3A png");
+      if (body.response_format !== void 0 && !["url", "b64_json"].includes(body.response_format)) throw new Error("response_format \u53EA\u80FD\u662F url \u6216 b64_json");
+      if (body.safety_identifier !== void 0 && (typeof body.safety_identifier !== "string" || body.safety_identifier.length > 64)) throw new Error("safety_identifier \u5FC5\u987B\u662F\u4E0D\u8D85\u8FC7 64 \u4E2A\u5B57\u7B26\u7684\u5B57\u7B26\u4E32");
+      if (input.optimize_prompt_options !== void 0) {
+        const mode = input.optimize_prompt_options?.mode ?? "standard";
+        if (mode !== "standard") throw new Error("optimize_prompt_options.mode \u76EE\u524D\u53EA\u80FD\u662F standard");
+        body.optimize_prompt_options = { mode };
       }
-      if (!["generate", "references", "transparent", "layers", "ocr"].includes(operation)) throw new Error(`Seedream 5.5 \u4E0D\u652F\u6301\u64CD\u4F5C: ${operation}`);
-      if (operation === "references" && body.image === void 0) throw new Error("\u53C2\u8003\u56FE\u751F\u6210\u9700\u8981 image URL");
-      if ((operation === "layers" || operation === "ocr") && body.image === void 0) throw new Error("\u56FE\u5C42\u62C6\u5206\u9700\u8981 image URL");
-      return { url: urls.seedreamGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody: body, parse: (payload) => normalizeSeedreamResponse(payload) };
+      if (layers) {
+        body.layer_decomposition = true;
+        const options = { ...input.layer_decomposition_options || {} };
+        if (operation === "ocr") options.text_recognition = true;
+        if (options.max_images !== void 0 && (!Number.isInteger(options.max_images) || options.max_images < 2 || options.max_images > 100)) throw new Error("layer_decomposition_options.max_images \u5FC5\u987B\u662F 2 \u5230 100 \u4E4B\u95F4\u7684\u6574\u6570");
+        if (Object.keys(options).length) body.layer_decomposition_options = options;
+      }
+      for (const key of Object.keys(body)) if (!(key in debugBody)) debugBody[key] = body[key];
+      return { url: urls.seedreamGenerations, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), debugBody, parse: (payload) => normalizeSeedreamResponse(payload) };
     }
   };
   function normalizeSeedreamResponse(payload) {
@@ -18116,19 +18156,20 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var MAX_INPUT_IMAGE_BYTES = 25 * 1024 * 1024;
   var DATA_URL3 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
   var EXTENSIONS2 = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
-  async function loadImageInput(value, { fetchImpl = globalThis.fetch, home = (0, import_node_os3.homedir)() } = {}) {
+  async function loadImageInput(value, { fetchImpl = globalThis.fetch, home = (0, import_node_os3.homedir)(), maxBytes = MAX_INPUT_IMAGE_BYTES } = {}) {
+    const limit = maxBytes;
     if (typeof value !== "string" || !value.trim()) throw new Error("\u56FE\u7247\u53C2\u6570\u5FC5\u987B\u662F\u672C\u673A\u6587\u4EF6\u8DEF\u5F84\u3001file:// \u94FE\u63A5\u3001https \u94FE\u63A5\u6216 data URL");
     const text = value.trim();
     const dataUrl = text.match(DATA_URL3);
-    if (dataUrl) return checked2(Buffer.from(dataUrl[2].replace(/\s+/g, ""), "base64"), "image", "data URL");
+    if (dataUrl) return checked2(Buffer.from(dataUrl[2].replace(/\s+/g, ""), "base64"), "image", "data URL", limit);
     if (/^https:\/\//i.test(text)) {
       if (typeof fetchImpl !== "function") throw new Error("\u65E0\u6CD5\u4E0B\u8F7D\u56FE\u7247");
       const response = await fetchImpl(text, { redirect: "follow", signal: AbortSignal.timeout(6e4) });
       if (!response.ok) throw new Error(`\u4E0B\u8F7D\u56FE\u7247\u5931\u8D25\uFF08HTTP ${response.status}\uFF09\uFF1A${text}`);
       if (response.url && !/^https:\/\//i.test(response.url)) throw new Error("\u56FE\u7247\u94FE\u63A5\u88AB\u91CD\u5B9A\u5411\u5230\u975E https \u5730\u5740");
-      if (Number(response.headers?.get?.("content-length")) > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
+      if (Number(response.headers?.get?.("content-length")) > limit) throw new Error(`\u56FE\u7247\u8D85\u8FC7 ${limit / 1024 / 1024} MB`);
       const name = (0, import_node_path4.basename)(new URL(response.url || text).pathname) || "image";
-      return checked2(Buffer.from(await response.arrayBuffer()), name, text);
+      return checked2(Buffer.from(await response.arrayBuffer()), name, text, limit);
     }
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && !/^file:\/\//i.test(text)) throw new Error("\u56FE\u7247\u94FE\u63A5\u53EA\u652F\u6301 https:// \u6216 file://");
     const path = toLocalPath(text, home);
@@ -18139,8 +18180,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       throw new Error(`\u627E\u4E0D\u5230\u56FE\u7247\u6587\u4EF6\uFF1A${path}`);
     }
     if (!info.isFile()) throw new Error(`\u4E0D\u662F\u6587\u4EF6\uFF1A${path}`);
-    if (info.size > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
-    return checked2(await (0, import_promises3.readFile)(path), (0, import_node_path4.basename)(path), path);
+    if (info.size > limit) throw new Error(`\u56FE\u7247\u8D85\u8FC7 ${limit / 1024 / 1024} MB`);
+    return checked2(await (0, import_promises3.readFile)(path), (0, import_node_path4.basename)(path), path, limit);
   }
   function toLocalPath(text, home) {
     if (/^file:\/\//i.test(text)) return (0, import_node_url2.fileURLToPath)(text);
@@ -18149,9 +18190,9 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if ((0, import_node_path4.isAbsolute)(text) || import_node_path4.win32.isAbsolute(text)) return text;
     throw new Error(`\u56FE\u7247\u8DEF\u5F84\u5FC5\u987B\u662F\u5B8C\u6574\u8DEF\u5F84\uFF08\u5982 /Users/\u4F60/Pictures/a.png \u6216 C:\\Users\\\u4F60\\Pictures\\a.png\uFF09\uFF1A${text}`);
   }
-  function checked2(bytes, name, source) {
+  function checked2(bytes, name, source, limit = MAX_INPUT_IMAGE_BYTES) {
     if (!bytes.length) throw new Error("\u56FE\u7247\u6587\u4EF6\u662F\u7A7A\u7684");
-    if (bytes.length > MAX_INPUT_IMAGE_BYTES) throw new Error("\u56FE\u7247\u8D85\u8FC7 25 MB");
+    if (bytes.length > limit) throw new Error(`\u56FE\u7247\u8D85\u8FC7 ${limit / 1024 / 1024} MB`);
     const contentType = sniff(bytes);
     if (!contentType) throw new Error(`\u4E0D\u662F\u652F\u6301\u7684\u56FE\u7247\u683C\u5F0F\uFF08PNG\u3001JPEG\u3001WebP\u3001GIF\uFF09\uFF1A${source}`);
     const base = String(name).replace(/\.[^.]*$/, "") || "image";
@@ -18184,7 +18225,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         model: settingsProperties.defaultModel,
         operation: { type: "string", enum: ["generate", "edit", "compose", "references", "transparent", "layers", "ocr"], default: "generate" },
         prompt: { type: "string", minLength: 1 },
-        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u8981\u7F16\u8F91\u6216\u53C2\u8003\u7684\u56FE\u7247\uFF0C\u53EF\u4F20\u4E00\u5F20\u6216\u591A\u5F20\uFF08\u6570\u7EC4\uFF09\u3002OIM25FE\u3001GIM3P4K\uFF1A\u4F18\u5148\u7528\u672C\u673A\u56FE\u7247\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84\uFF08\u7528\u6237\u9644\u52A0\u7684\u56FE\u7247\u3001\u4E4B\u524D\u7ED3\u679C\u7684 savedTo/tempFile\uFF09\uFF0C\u4E5F\u53EF\u7528 file://\u3001https:// \u94FE\u63A5\u6216 data:image/...;base64\uFF0C\u63D2\u4EF6\u4F1A\u8BFB\u53D6\u56FE\u7247\u5E76\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\u3002Seedream\uFF1A\u53EA\u63A5\u53D7\u53EF\u516C\u5F00\u8BBF\u95EE\u7684 https:// \u56FE\u7247\u94FE\u63A5\u3002" },
+        image: { oneOf: [{ type: "string" }, { type: "array", minItems: 1, items: { type: "string" } }], description: "\u8981\u7F16\u8F91\u6216\u53C2\u8003\u7684\u56FE\u7247\uFF0C\u53EF\u4F20\u4E00\u5F20\u6216\u591A\u5F20\uFF08\u6570\u7EC4\uFF09\u3002\u53EF\u7528\u672C\u673A\u56FE\u7247\u6587\u4EF6\u7684\u5B8C\u6574\u8DEF\u5F84\uFF08\u7528\u6237\u9644\u52A0\u7684\u56FE\u7247\u3001\u4E4B\u524D\u7ED3\u679C\u7684 savedTo/tempFile\uFF09\u3001file://\u3001https:// \u94FE\u63A5\u6216 data:image/...;base64\u3002OIM25FE\u3001GIM3P4K\uFF1A\u63D2\u4EF6\u8BFB\u53D6\u56FE\u7247\u5E76\u4F5C\u4E3A\u6587\u4EF6\u4E0A\u4F20\uFF08\u6BCF\u5F20\u6700\u5927 25 MB\uFF09\u3002Seedream\uFF1Ahttps \u94FE\u63A5\u548C data URL \u539F\u6837\u53D1\u9001\uFF0C\u672C\u673A\u6587\u4EF6\u8F6C\u6362\u4E3A data URL\uFF08\u6700\u591A 10 \u5F20\uFF0C\u6BCF\u5F20\u6700\u5927 30 MB\uFF1B\u56FE\u5C42\u62C6\u5206\u53EA\u80FD\u4E00\u5F20 PNG \u6216 JPEG\uFF09\u3002" },
         images: { type: "array", minItems: 1, items: { type: "string" }, description: "OIM25FE\u3001GIM3P4K \u7684\u591A\u5F20\u56FE\u7247\uFF0C\u6309\u987A\u5E8F\u6392\u5217\uFF08\u4E5F\u53EF\u76F4\u63A5\u7ED9 image \u4F20\u6570\u7EC4\uFF09\uFF1B\u6BCF\u9879\u683C\u5F0F\u540C image\u3002Seedream \u4E0D\u4F7F\u7528\u6B64\u5B57\u6BB5\u3002" },
         size: { type: "string" },
         quality: { type: "string" },
@@ -18194,7 +18235,9 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         background: { type: "string" },
         response_format: { type: "string" },
         watermark: { type: "boolean" },
-        layer_decomposition_options: { type: "object" }
+        layer_decomposition_options: { type: "object", description: "Seedream \u56FE\u5C42\u62C6\u5206\u9009\u9879\uFF1Amax_images\uFF082-100\uFF0C\u9ED8\u8BA4 30\uFF0C\u542B\u5E95\u56FE\uFF09\u3001text_recognition\uFF08OCR\uFF09\u3002" },
+        optimize_prompt_options: { type: "object", description: 'Seedream \u63D0\u793A\u8BCD\u4F18\u5316\uFF1A{ "mode": "standard" }\u3002' },
+        safety_identifier: { type: "string", maxLength: 64, description: "Seedream\uFF1A\u7EC8\u7AEF\u7528\u6237\u56FA\u5B9A\u4E14\u552F\u4E00\u7684\u82F1\u6587\u6807\u8BC6\uFF08\u53EF\u7528\u54C8\u5E0C\u503C\uFF09\u3002" }
       },
       required: ["prompt"],
       additionalProperties: false
@@ -18244,8 +18287,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     }
     async function prepareImages(input, modelId) {
       if (modelId === MODEL_IDS.SEEDREAM_55) {
-        if (input.images !== void 0) throw new Error("Seedream \u8BF7\u7528 image \u4F20\u56FE\u7247\u94FE\u63A5\uFF08\u53EF\u4F20\u6570\u7EC4\uFF09\uFF0C\u4E0D\u4F7F\u7528 images\u3002");
-        return input;
+        if (input.images !== void 0) throw new Error("Seedream \u8BF7\u7528 image \u4F20\u56FE\u7247\uFF08\u53EF\u4F20\u6570\u7EC4\uFF09\uFF0C\u4E0D\u4F7F\u7528 images\u3002");
+        if (input.image === void 0) return input;
+        const passThrough = (value) => typeof value === "string" && /^(https:\/\/|data:image\/)/i.test(value.trim());
+        const convert = (value) => passThrough(value) ? value : loadImageInput(value, { fetchImpl, maxBytes: SEEDREAM_MAX_IMAGE_BYTES });
+        return { ...input, image: Array.isArray(input.image) ? await Promise.all(input.image.map(convert)) : await convert(input.image) };
       }
       const sources = [input.image, input.images].flatMap((value) => value === void 0 ? [] : Array.isArray(value) ? value : [value]);
       const { image, images, ...rest } = input;
@@ -18339,7 +18385,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.6.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.6.2" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

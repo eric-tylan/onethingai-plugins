@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.2**
+**当前版本：0.9.3**
 
 在 Codex 桌面应用里，用一句话就能通过 OneThingAI 生成图片、修改图片、生成视频。图片会直接显示在对话中，视频点击链接即可观看。
 
@@ -188,6 +188,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.3 | 可安装到 Claude（桌面应用和 Claude Code）：插件目录增加 Claude 插件清单，仓库增加 Claude 插件市场 |
 | 0.9.2 | 新增按 WorkBuddy 插件标准准备的 `workbuddy/onethingai-media`，可注册到 WorkBuddy 本地插件市场 |
 | 0.9.1 | 可作为 WorkBuddy / CodeBuddy 插件安装 |
 | 0.9.0 | 可作为 DeepSeek Harness 插件直接安装（添加插件里填仓库地址） |
@@ -207,6 +208,20 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 ## 在 DeepSeek Harness（dsh）中使用
 
 本仓库也是一个 dsh 插件。在 dsh 的 **添加插件** 里填 `git+ssh://git@github.com/eric-tylan/onethingai-plugins.git`（或本机克隆的文件夹路径）即可安装，配置和 API Key 与 Codex 共用。详细步骤和备用的手动配置方法见 [docs/deepseek-harness.md](docs/deepseek-harness.md)。
+
+## 在 Claude 中使用
+
+仓库里的 `workbuddy/onethingai-media` 同时也是一个 Claude 插件，配置和 API Key 与 Codex 共用。
+
+- **Claude 桌面应用**：把对话里收到的 `onethingai-media.plugin` 文件点开，按 **安装/接受** 即可。
+- **Claude Code**：运行
+  ```
+  /plugin marketplace add eric-tylan/onethingai-plugins
+  /plugin install onethingai-media@personal-onethingai
+  ```
+  （Claude Code 2.1.275 及以上也可以一步安装：`/plugin install onethingai-media --marketplace eric-tylan/onethingai-plugins`。私有仓库需要本机 git 能访问 GitHub。）
+
+装好后在新对话里说“设置 OneThingAI”。插件需要电脑上装有 Node.js 20 或以上。
 
 ## 在 WorkBuddy（CodeBuddy）中使用
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the WorkBuddy / CodeBuddy plugin folder (workbuddy/onethingai-media) from the Codex plugin.
+// Builds the WorkBuddy / CodeBuddy / Claude plugin folder (workbuddy/onethingai-media) from the Codex plugin.
 // WorkBuddy copies a plugin folder into its local marketplace, so the folder must hold everything it runs:
 // the prebuilt MCP server and the skill are copied here. Run after `npm run build` in the Codex plugin.
 // `--check` exits with an error when the folder is out of date.
@@ -23,15 +23,18 @@ const copyTree = (from, to) => {
 };
 copyTree(join(source, 'dist'), 'dist');
 copyTree(join(source, 'skills'), 'skills');
-files.set(join('.workbuddy-plugin', 'plugin.json'), Buffer.from(JSON.stringify({
+const manifest = Buffer.from(JSON.stringify({
   name: 'onethingai-media',
   version: pkg.version,
   description: 'OneThingAI 多媒体生成：生成和编辑图片、生成视频（OIM、Gemini、Seedream、Seedance、MiniMax、通义万相）。首次对话引导设置，单一配置文件包含密钥与全部设置。',
   author: { name: 'eric-tylan' },
   homepage: 'https://github.com/eric-tylan/onethingai-plugins',
   keywords: ['onethingai', 'image', 'video', 'seedream', 'seedance'],
-}, null, 2) + '\n'));
-// WorkBuddy reads mcp.json at the plugin root; CodeBuddy reads .mcp.json. Both expand ${CLAUDE_PLUGIN_ROOT}.
+}, null, 2) + '\n');
+// Same manifest for WorkBuddy and for Claude (Claude Code and the Claude desktop app read .claude-plugin/plugin.json).
+files.set(join('.workbuddy-plugin', 'plugin.json'), manifest);
+files.set(join('.claude-plugin', 'plugin.json'), manifest);
+// WorkBuddy reads mcp.json at the plugin root; CodeBuddy and Claude read .mcp.json. Both expand ${CLAUDE_PLUGIN_ROOT}.
 // timeout (ms) covers video tasks, which wait up to 4 minutes inside one tool call.
 const mcp = Buffer.from(JSON.stringify({ mcpServers: { onethingai: { type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 300000 } } }, null, 2) + '\n');
 files.set('mcp.json', mcp);

@@ -8,6 +8,17 @@
 
 ## 安装
 
+### 在插件页面安装（推荐）
+
+1. 打开 WorkBuddy 客户端，进入 **插件** 页面，点击 **+**（有的版本是"插件市场 → 添加市场"）。
+2. 填入 `https://github.com/eric-tylan/onethingai-plugins.git`，确认。仓库是私有的：客户端会用这台电脑上 git 的凭据克隆它；如果失败，改填 `git@github.com:eric-tylan/onethingai-plugins.git`（需要配置过 GitHub SSH 密钥）。
+3. 在添加的市场里找到 **OneThingAI 多媒体生成**，点击 **安装**。
+4. 新建对话，说 **设置 OneThingAI**。
+
+有的版本添加市场后不会在面板里单独列出这个市场；找不到插件时，用下面的命令安装。
+
+### 用命令安装
+
 在 WorkBuddy 的对话框里输入下面的命令，添加插件市场（仓库是私有的，电脑上需要能用 git 访问它；配置过 GitHub SSH 密钥时用第二种写法）：
 
 ```

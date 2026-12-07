@@ -1,0 +1,15 @@
+{
+  "name": "dsh-plugin-onethingai",
+  "version": "0.9.0",
+  "description": "OneThingAI 多媒体生成（图片、视频）— DeepSeek Harness 插件",
+  "private": true,
+  "type": "module",
+  "main": "dsh/index.js",
+  "files": [
+    "dsh/",
+    "plugins/onethingai-image-generation/dist/",
+    "plugins/onethingai-image-generation/skills/"
+  ],
+  "engines": { "node": ">=20" },
+  "dsh": { "bundle": { "patch": "./dsh/cordis.patch.yml" } }
+}

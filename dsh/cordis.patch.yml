@@ -1,0 +1,4 @@
+# DeepSeek Harness bundle layer: mounts the OneThingAI plugin (MCP server + skill).
+- insert:
+    - id: onethingai-media
+      name: dsh-plugin-onethingai

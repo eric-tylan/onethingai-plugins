@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成
 
-版本 0.8.1 提供本地 MCP 工具和图片路由 Skill。
+版本 0.9.0 提供本地 MCP 工具和图片路由 Skill。
 
 - `onethingai_setup`：首次设置。创建本机配置文件 `config.json`（不存在时）并在文本编辑器中打开，由用户把 API Key 粘贴进去。
 - `onethingai_get_settings`：查看默认模型、启用模型、Dev Mode、默认图片工具偏好、配置文件位置和密钥配置状态。

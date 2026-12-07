@@ -1,9 +1,11 @@
 ---
-name: onethingai-image-generation
-description: Generate or edit images and generate videos (Seedance) with OneThingAI. Set up OneThingAI on first use (creates the local config file and guides the user to paste their API key into it), check the user's OneThingAI preference for image generation or editing requests, and use OneThingAI when explicitly requested or selected as the default. Also use to set up, configure, view or change OneThingAI default model, models, Dev Mode, and image routing preferences.
+name: onethingai-media-generation
+description: Generate and edit images (OIM25FE, GIM3P4K, Seedream 5.5) and generate videos (Seedance 2.0 Fast) with OneThingAI. Use when the user asks for OneThingAI, Seedream or Seedance, or for any image or video request when OneThingAI is their default (preferForAllImages). Also use to set up OneThingAI on first use (create the local config file and guide the user to paste their API key into it), and to view or change OneThingAI settings such as default model, models, image display, saving, Dev Mode and routing preferences.
+metadata:
+  short-description: 用 OneThingAI 生成和编辑图片、生成视频，并管理插件设置
 ---
 
-# OneThingAI 图片工具与设置
+# OneThingAI 多媒体生成（图片、视频）与设置
 
 ## 首次设置（最先执行）
 

@@ -1,0 +1,3 @@
+interface:
+  display_name: "OneThingAI 多媒体生成"
+  short_description: "用 OneThingAI 生成和编辑图片（OIM25FE、GIM3P4K、Seedream）、生成视频（Seedance），首次使用引导设置，并可查看和修改插件设置。"

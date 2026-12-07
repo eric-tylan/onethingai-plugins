@@ -9,7 +9,7 @@
   "plugins": [
     {
       "name": "onethingai-media",
-      "source": "./workbuddy/onethingai-media",
+      "source": "./claude/onethingai-media",
       "description": "OneThingAI 多媒体生成：生成和编辑图片、生成视频"
     }
   ]

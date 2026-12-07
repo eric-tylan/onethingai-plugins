@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.3**
+**当前版本：0.9.4**
 
 在 Codex 桌面应用里，用一句话就能通过 OneThingAI 生成图片、修改图片、生成视频。图片会直接显示在对话中，视频点击链接即可观看。
 
@@ -188,6 +188,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.4 | WorkBuddy 版本移到单独的私有仓库 `eric-tylan/onethingai-workbuddy`（连接器、技能包、插件都在那里）；Claude 插件目录改为 `claude/onethingai-media` |
 | 0.9.3 | 可安装到 Claude（桌面应用和 Claude Code）：插件目录增加 Claude 插件清单，仓库增加 Claude 插件市场 |
 | 0.9.2 | 新增按 WorkBuddy 插件标准准备的 `workbuddy/onethingai-media`，可注册到 WorkBuddy 本地插件市场 |
 | 0.9.1 | 可作为 WorkBuddy / CodeBuddy 插件安装 |
@@ -211,7 +212,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 ## 在 Claude 中使用
 
-仓库里的 `workbuddy/onethingai-media` 同时也是一个 Claude 插件，配置和 API Key 与 Codex 共用。
+仓库里的 `claude/onethingai-media` 是 Claude 插件，配置和 API Key 与 Codex 共用。
 
 - **Claude 桌面应用**：把对话里收到的 `onethingai-media.plugin` 文件点开，按 **安装/接受** 即可。
 - **Claude Code**：运行
@@ -225,10 +226,10 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 ## 在 WorkBuddy（CodeBuddy）中使用
 
-仓库里的 `workbuddy/onethingai-media` 是按 WorkBuddy 插件标准准备好的插件。WorkBuddy 桌面版把它注册到本机的本地插件市场即可使用（可以让 WorkBuddy 助手代办）；CodeBuddy 命令行可用 `/plugin marketplace add eric-tylan/onethingai-plugins`。配置和 API Key 与 Codex 共用。详细步骤见 [docs/workbuddy.md](docs/workbuddy.md)。
+WorkBuddy 版本放在单独的私有仓库 [eric-tylan/onethingai-workbuddy](https://github.com/eric-tylan/onethingai-workbuddy)，里面有连接器、可直接上传的技能包和 CodeBuddy 插件市场，安装步骤见该仓库的说明。配置和 API Key 与 Codex 共用。
 
 ---
 
 ### 给开发者
 
-插件代码在 `plugins/onethingai-image-generation`。开发时在该目录运行 `npm ci --ignore-scripts`、`npm run build`、`npm test`。发布前请重新运行 `npm run build`，提交生成的 `dist/server.cjs`，再在仓库根目录运行 `node scripts/sync-workbuddy.mjs` 更新 WorkBuddy 插件目录（`--check` 只检查是否同步）。
+插件代码在 `plugins/onethingai-image-generation`。开发时在该目录运行 `npm ci --ignore-scripts`、`npm run build`、`npm test`。发布前请重新运行 `npm run build`，提交生成的 `dist/server.cjs`，再在仓库根目录运行 `node scripts/sync-plugins.mjs --workbuddy <WorkBuddy 仓库目录>`，同时更新 Claude 插件目录和 WorkBuddy 仓库（加 `--check` 只检查是否同步）。

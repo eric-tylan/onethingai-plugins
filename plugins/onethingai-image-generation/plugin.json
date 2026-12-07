@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "onethingai-image-generation",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "description": "OneThingAI 图片生成与编辑、视频生成，首次对话引导设置，单一配置文件包含密钥、接口与模型设置。",
   "author": {
     "name": "Personal"
@@ -10,7 +10,7 @@
   "extensions": {
     "com.openai": {
       "interface": {
-        "displayName": "OneThingAI 图像生成",
+        "displayName": "OneThingAI 多媒体生成",
         "shortDescription": "使用 OneThingAI 生成和编辑图像、生成视频",
         "longDescription": "集成 OIM25FE、GIM3P4K 和 Seedream 5.5（豆包），支持文本生成、图像编辑、参考图生成、透明背景、图层拆分及 OCR。",
         "developerName": "Personal",

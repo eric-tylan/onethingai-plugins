@@ -101,8 +101,8 @@ function requireHttpsUrl(value, name) {
 }
 
 export const CONFIG_SCHEMA = Object.freeze({
-  title: 'OneThingAI 图像生成',
-  description: '集成 OneThingAI 提供的多种图像生成模型，支持文本生成图像、图像编辑、多参考图生成、透明背景、图层拆分及文字识别等功能。',
+  title: 'OneThingAI 多媒体生成',
+  description: '集成 OneThingAI 的图像与视频生成模型：文本生成图像、图像编辑、多参考图生成、透明背景、图层拆分、文字识别，以及 Seedance 视频生成。',
   fields: [
     { key: 'apiKey', label: 'API 密钥', type: 'secret', description: '写在本机配置文件 config.json 的 apiKey 字段（或由运行环境提供），不进入聊天或工具参数。' },
     { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },

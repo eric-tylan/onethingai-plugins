@@ -17329,8 +17329,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     return String(value).trim().replace(/\/+$/, "");
   }
   var CONFIG_SCHEMA = Object.freeze({
-    title: "OneThingAI \u56FE\u50CF\u751F\u6210",
-    description: "\u96C6\u6210 OneThingAI \u63D0\u4F9B\u7684\u591A\u79CD\u56FE\u50CF\u751F\u6210\u6A21\u578B\uFF0C\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u53CA\u6587\u5B57\u8BC6\u522B\u7B49\u529F\u80FD\u3002",
+    title: "OneThingAI \u591A\u5A92\u4F53\u751F\u6210",
+    description: "\u96C6\u6210 OneThingAI \u7684\u56FE\u50CF\u4E0E\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF1A\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u3001\u6587\u5B57\u8BC6\u522B\uFF0C\u4EE5\u53CA Seedance \u89C6\u9891\u751F\u6210\u3002",
     fields: [
       { key: "apiKey", label: "API \u5BC6\u94A5", type: "secret", description: "\u5199\u5728\u672C\u673A\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey \u5B57\u6BB5\uFF08\u6216\u7531\u8FD0\u884C\u73AF\u5883\u63D0\u4F9B\uFF09\uFF0C\u4E0D\u8FDB\u5165\u804A\u5929\u6216\u5DE5\u5177\u53C2\u6570\u3002" },
       { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
@@ -18792,7 +18792,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
 
   // src/server.js
-  var server = new Server({ name: "onethingai", version: "0.7.0" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status and never create the task again. Never ask for API keys in chat or tool arguments." });
+  var server = new Server({ name: "onethingai", version: "0.7.1" }, { capabilities: { tools: {} }, instructions: "Use onethingai_get_settings before routing an image request. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status and never create the task again. Never ask for API keys in chat or tool arguments." });
   var service = createService();
   var ajv = new ajv_default({ strict: false, allErrors: false });
   var validators = new Map(TOOL_DEFINITIONS.map((tool) => [tool.name, ajv.compile(tool.inputSchema)]));

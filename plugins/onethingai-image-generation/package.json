@@ -1,6 +1,6 @@
 {
   "name": "onethingai-image-plugin",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "OneThingAI image generation and editing plugin core",
   "type": "module",
   "private": true,

@@ -1,11 +1,12 @@
 {
   "mcpServers": {
     "onethingai": {
+      "type": "stdio",
       "command": "node",
       "args": [
-        "./dist/server.cjs"
+        "${CLAUDE_PLUGIN_ROOT}/dist/server.cjs"
       ],
-      "cwd": "."
+      "timeout": 300000
     }
   }
 }

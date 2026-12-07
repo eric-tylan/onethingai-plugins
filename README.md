@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.1**
+**当前版本：0.9.2**
 
 在 Codex 桌面应用里，用一句话就能通过 OneThingAI 生成图片、修改图片、生成视频。图片会直接显示在对话中，视频点击链接即可观看。
 
@@ -188,6 +188,7 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.2 | 新增按 WorkBuddy 插件标准准备的 `workbuddy/onethingai-media`，可注册到 WorkBuddy 本地插件市场 |
 | 0.9.1 | 可作为 WorkBuddy / CodeBuddy 插件安装 |
 | 0.9.0 | 可作为 DeepSeek Harness 插件直接安装（添加插件里填仓库地址） |
 | 0.8.1 | 新增 DeepSeek Harness（dsh）使用说明；技能说明兼容带前缀的工具名 |
@@ -209,10 +210,10 @@ API Key 可以在 OneThingAI 控制台的密钥管理页面获取。
 
 ## 在 WorkBuddy（CodeBuddy）中使用
 
-本仓库也是一个 WorkBuddy 插件市场。在 WorkBuddy 里输入 `/plugin marketplace add eric-tylan/onethingai-plugins`，再 `/plugin install onethingai-image-generation@personal-onethingai` 即可安装，配置和 API Key 与 Codex 共用。详细步骤见 [docs/workbuddy.md](docs/workbuddy.md)。
+仓库里的 `workbuddy/onethingai-media` 是按 WorkBuddy 插件标准准备好的插件。WorkBuddy 桌面版把它注册到本机的本地插件市场即可使用（可以让 WorkBuddy 助手代办）；CodeBuddy 命令行可用 `/plugin marketplace add eric-tylan/onethingai-plugins`。配置和 API Key 与 Codex 共用。详细步骤见 [docs/workbuddy.md](docs/workbuddy.md)。
 
 ---
 
 ### 给开发者
 
-插件代码在 `plugins/onethingai-image-generation`。开发时在该目录运行 `npm ci --ignore-scripts`、`npm run build`、`npm test`。发布前请重新运行 `npm run build`，提交生成的 `dist/server.cjs`。
+插件代码在 `plugins/onethingai-image-generation`。开发时在该目录运行 `npm ci --ignore-scripts`、`npm run build`、`npm test`。发布前请重新运行 `npm run build`，提交生成的 `dist/server.cjs`，再在仓库根目录运行 `node scripts/sync-workbuddy.mjs` 更新 WorkBuddy 插件目录（`--check` 只检查是否同步）。

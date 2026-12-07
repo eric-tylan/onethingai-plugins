@@ -3,8 +3,9 @@
     "onethingai": {
       "command": "node",
       "args": [
-        "${CODEBUDDY_PLUGIN_ROOT}/dist/server.cjs"
-      ]
+        "./dist/server.cjs"
+      ],
+      "cwd": "."
     }
   }
 }

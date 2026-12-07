@@ -9,6 +9,8 @@ metadata:
 
 ## 首次设置（最先执行）
 
+> 某些客户端（如 DeepSeek Harness）中工具名带服务器前缀，例如 `mcp__onethingai__onethingai_setup`，与本文中的 `onethingai_setup` 是同一个工具。
+
 只要涉及本插件（用户说"设置/配置 OneThingAI"、第一次使用、或要用本插件处理图片），先调用 `onethingai_get_settings`。
 
 - `setupRequired` 为 true，或用户要求设置时：调用 `onethingai_setup`。它会在不存在时创建配置文件 `config.json`（已预填 API 地址、接口路径、默认模型、可选模型；`developerMode` 为 false；`apiKey` 留空），并尝试在文本编辑器中打开。

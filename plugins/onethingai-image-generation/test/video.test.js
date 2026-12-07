@@ -55,7 +55,7 @@ test('text-to-video: creates the task, waits, downloads the video and links it',
   const link = instructions.match(/\[▶ 打开视频（5 秒，720p，16:9）\]\((file:\/\/[^)]+\.mp4)\)/);
   assert.ok(link, instructions);
   assert.equal(fileURLToPath(link[1]), join(directory, 'temp', files[0]));
-  assert.match(instructions, /\[在线观看\/下载\]\(https:\/\/cdn\.example\.com\/video\.mp4\)/);
+  assert.match(instructions, /\[下载视频\]\(https:\/\/cdn\.example\.com\/video\.mp4\)/);
   assert.equal(JSON.stringify(content).includes(KEY), false);
 });
 

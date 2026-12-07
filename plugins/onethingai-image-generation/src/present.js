@@ -231,7 +231,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
     summary[folder.permanent ? 'savedTo' : 'tempFile'] = video?.path;
     lines.push('- 视频已生成。桌面应用不能在对话中直接播放视频，把下面的链接原样放进回复，用户点击即可打开：');
     if (video) lines.push(`[▶ 打开视频（${describe(task)}）](${pathToFileURL(video.path).href})`);
-    if (task.videoUrl) lines.push(`[在线观看/下载](${task.videoUrl})`);
+    if (task.videoUrl) lines.push(`[下载视频](${task.videoUrl})`);
     if (!video && !task.videoUrl) lines.push('（上游没有返回视频地址，请如实告诉用户。）');
     if (folder.permanent && video) lines.push(`- 视频已永久保存（saveToFolder 已开启），告诉用户保存位置：${video.path}`);
     if (!folder.permanent && video) lines.push('- 视频只临时保存（saveToFolder 为 false），24 小时后自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明。');

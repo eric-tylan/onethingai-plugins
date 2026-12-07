@@ -128,7 +128,7 @@ test('API rules are checked before any paid request', async t => {
   await writeFile(text, 'not media');
   const cases = [
     [{ prompt: '' }, /prompt/],
-    [{ prompt: 'x', resolution: '1080p' }, /不支持 1080p/],
+    [{ prompt: 'x', resolution: '1080p' }, /resolution 只能是 480p、720p/],
     [{ prompt: 'x', ratio: '2:1' }, /ratio/],
     [{ prompt: 'x', duration: 3 }, /4 到 15/],
     [{ prompt: 'x', duration: 16 }, /4 到 15/],
@@ -166,7 +166,8 @@ test('video can be turned off; older config files gain the video settings', asyn
   await writeFile(settings.path, JSON.stringify({ apiKey: 'keep-this-key', showImages: true, saveToFolder: false, saveFolder: '', tempFolder: '', developerMode: false, endpoints: { imageGenerations: '/v2/openai/images/generations' } }));
   await createService({ settings }).call('onethingai_get_settings');
   const upgraded = JSON.parse(await readFile(settings.path, 'utf8'));
-  assert.deepEqual(upgraded.enabledVideoModels, ['doubao-seedance-2-0-fast-260128']);
+  assert.equal(upgraded.enabledVideoModels.length, 6, 'new video models are switched on');
+  assert.equal(upgraded.defaultVideoModel, 'doubao-seedance-2-0-fast-260128');
   assert.equal(upgraded.videoWaitSeconds, 240);
   assert.equal(upgraded.endpoints.videoTasks, '/api/v3/contents/generations/tasks');
   assert.equal(upgraded.apiKey, 'keep-this-key');
@@ -176,4 +177,54 @@ test('video can be turned off; older config files gain the video settings', asyn
 test('the three video tools are listed', () => {
   const names = TOOL_DEFINITIONS.map(tool => tool.name);
   for (const name of ['onethingai_video', 'onethingai_video_status', 'onethingai_video_cancel']) assert.ok(names.includes(name));
+});
+
+test('new video models: Seedance variants differ in limits; MiniMax and Wan use their own protocols', async t => {
+  const MINIMAX = 'https://api-model.onethingai.com/v2/video_generation';
+  const WAN = 'https://api-model.onethingai.com/api/v1/services/aigc/video-generation/video-synthesis';
+  const directory = await mkdtemp(join(tmpdir(), 'onethingai-video-models-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const settings = new SettingsStore(directory);
+  await settings.ensure();
+  const raw = JSON.parse(await readFile(settings.path, 'utf8'));
+  await writeFile(settings.path, JSON.stringify({ ...raw, apiKey: KEY, tempFolder: join(directory, 'temp') }));
+  const calls = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls.push({ url, method: init.method ?? 'GET', body: init.body && JSON.parse(init.body) });
+    if (url === TASKS) return json({ code: 0, data: { id: 'up', job_id: 'job-s' } });
+    if (url.startsWith(`${TASKS}/`)) return json({ code: 0, data: { job_id: 'job-s', status: 'processing' } });
+    if (url === MINIMAX && init.method === 'POST') return json({ id: 'mm-1', status: 'queued' });
+    if (url.endsWith('/v2/query/video_generation/mm-1')) return json({ id: 'mm-1', status: 'succeeded', content: { video_url: 'https://cdn.example.com/video.mp4' }, duration: 5, resolution: '2K' });
+    if (url === WAN) return json({ request_id: 'r', output: { task_id: 'wan-1', task_status: 'PENDING' } });
+    if (url.endsWith('/api/v1/tasks/wan-1')) return json({ request_id: 'r', output: { task_id: 'wan-1', task_status: 'FAILED', code: 'DataInspectionFailed', message: 'input data may contain inappropriate content' } });
+    if (url === 'https://cdn.example.com/video.mp4') return file(MP4, 'video/mp4');
+    throw new Error(`unexpected ${url}`);
+  };
+  const service = createService({ settings, fetchImpl, sleep: async () => {}, clock: () => 0, pollIntervalMs: 10000 });
+  const wait0 = { wait_seconds: 0 };
+
+  // Seedance 2.0 allows 1080p (2.0 Fast does not); 2.5 allows 30 s, draft mode and seed.
+  await service.respond('onethingai_video', { model: 'doubao-seedance-2-0-260128', prompt: 'x', resolution: '1080p', ...wait0 });
+  assert.equal(calls.at(-2).body.model, 'doubao-seedance-2-0-260128');
+  assert.equal(calls.at(-2).body.resolution, '1080p');
+  await service.respond('onethingai_video', { model: 'doubao-seedance-2-5-260628', prompt: 'x', duration: 30, draft: true, seed: 7, ...wait0 });
+  assert.deepEqual({ duration: calls.at(-2).body.duration, draft: calls.at(-2).body.draft, seed: calls.at(-2).body.seed }, { duration: 30, draft: true, seed: 7 });
+  await service.respond('onethingai_video', { model: 'doubao-seedance-2-5-260628', draft_task_id: 'draft-9', ...wait0 });
+  assert.deepEqual(calls.at(-2).body.content, [{ type: 'draft_task', draft_task: { id: 'draft-9' } }]);
+  await assert.rejects(service.respond('onethingai_video', { model: 'doubao-seedance-2-0-mini-260615', prompt: 'x', reference_images: Array(10).fill('https://a.example.com/i.png') }), /最多 9 个参考图片/);
+  await assert.rejects(service.respond('onethingai_video', { model: 'doubao-seedance-2-0-260128', prompt: 'x', duration: 30 }), /4 到 15/);
+  await assert.rejects(service.respond('onethingai_video', { model: 'doubao-seedance-2-0-fast-260128', prompt: 'x', draft: true }), /不支持 draft/);
+
+  // MiniMax-H3: own endpoint, 2K, aigc_watermark, plain JSON; status by its own id.
+  const minimax = await service.respond('onethingai_video', { model: 'MiniMax-H3', prompt: '太空歌剧', resolution: '2k', duration: 5, watermark: true, first_frame: 'https://a.example.com/f.png' });
+  const created = calls.find(c => c.url === MINIMAX);
+  assert.deepEqual(created.body, { model: 'MiniMax-H3', content: [{ type: 'text', text: '太空歌剧' }, { type: 'image_url', image_url: { url: 'https://a.example.com/f.png' }, role: 'first_frame' }], resolution: '2K', duration: 5, aigc_watermark: true });
+  assert.match(minimax[0].text, /▶ 打开视频（5 秒，2K）/);
+  await assert.rejects(service.respond('onethingai_video', { model: 'MiniMax-H3', prompt: 'x', duration: -1 }), /4 到 15/);
+
+  // Wan 3.0: DashScope body with input/media/parameters; failed task reports the reason; no cancel.
+  await assert.rejects(service.respond('onethingai_video', { model: 'wan3.0-video', prompt: '猫', resolution: '720p', duration: 5, enable_thinking: false, reference_images: ['https://a.example.com/c.jpg'] }), /视频生成失败：input data may contain inappropriate content/);
+  assert.deepEqual(calls.find(c => c.url === WAN).body, { model: 'wan3.0-video', input: { prompt: '猫', media: [{ type: 'reference_image', url: 'https://a.example.com/c.jpg' }] }, parameters: { resolution: '720P', duration: 5, enable_thinking: false } });
+  await assert.rejects(service.call('onethingai_video_cancel', { task_id: 'wan-1', model: 'wan3.0-video' }), /不支持取消/);
+  await assert.rejects(service.respond('onethingai_video', { model: 'wan3.0-video', prompt: 'x', reference_images: ['asset://a-1'] }), /不支持 asset/);
 });

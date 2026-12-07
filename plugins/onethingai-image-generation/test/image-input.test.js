@@ -173,3 +173,11 @@ test('~ paths are expanded', async t => {
   assert.equal(loaded.contentType, 'image/png');
   assert.equal(loaded.size, PNG.length);
 });
+
+test('new image models: OIM family and Gemini family send their own model ID', async t => {
+  const sent = [];
+  const { service: s } = await service(t, async (url, init) => { sent.push({ url, body: JSON.parse(init.body) }); return ok({ data: [] }); }, { showImages: false });
+  for (const model of ['OIM25SBT', 'OIM2', 'GIM3P', 'GIM31F4K', 'GIM31F2K', 'gemini-3.1-flash-image']) await s.respond('onethingai_image', { model, prompt: 'cat' });
+  assert.deepEqual(sent.map(c => c.body.model), ['OIM25SBT', 'OIM2', 'GIM3P', 'GIM31F4K', 'GIM31F2K', 'gemini-3.1-flash-image']);
+  assert.ok(sent.every(c => c.url === 'https://api-model.onethingai.com/v2/openai/images/generations'));
+});

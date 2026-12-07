@@ -40,10 +40,10 @@ test('first run: settings report setup needed, setup creates a complete config a
   assert.equal(file.apiKey, '');
   assert.equal(file.developerMode, false);
   assert.equal(file.defaultModel, 'OIM25FE');
-  assert.deepEqual(file.enabledModels, ['OIM25FE', 'GIM3P4K', 'doubao-seedream-5-5-261028']);
+  assert.deepEqual(file.enabledModels, ['OIM25FE', 'OIM25SBT', 'OIM2', 'GIM3P4K', 'GIM3P', 'GIM31F4K', 'GIM31F2K', 'gemini-3.1-flash-image', 'doubao-seedream-5-5-261028']);
   assert.equal(file.baseUrl, 'https://api-model.onethingai.com');
-  assert.deepEqual(Object.keys(file.endpoints), ['imageGenerations', 'imageEdits', 'seedreamGenerations', 'videoTasks']);
-  assert.ok(Object.keys(file.availableModels).length === 3);
+  assert.deepEqual(Object.keys(file.endpoints), ['imageGenerations', 'imageEdits', 'seedreamGenerations', 'videoTasks', 'minimaxVideo', 'minimaxVideoQuery', 'wanVideo', 'wanTasks']);
+  assert.ok(Object.keys(file.availableModels).length === 9);
   assert.ok(Array.isArray(file._说明));
   if (POSIX) assert.equal((await stat(path)).mode & 0o777, 0o600);
 });

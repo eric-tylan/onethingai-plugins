@@ -7,7 +7,7 @@ import { sanitizeDebug, redactSecretValues } from './sanitize.js';
 import { presentImageResult, presentError } from './present.js';
 import { join } from 'node:path';
 import { loadImageInput, loadMediaForVideo } from './image-input.js';
-import { VIDEO_MODEL_IDS, buildCreateVideoRequest, buildVideoStatusRequest, buildVideoCancelRequest, isFinished } from './video.js';
+import { VIDEO_MODEL_IDS, buildCreateVideoRequest, buildVideoStatusRequest, buildVideoCancelRequest, isFinished, videoModelSpec } from './video.js';
 import { HttpExecutor } from './http.js';
 import { presentVideoResult } from './present.js';
 
@@ -37,27 +37,35 @@ export const TOOL_DEFINITIONS = [
       safety_identifier: { type: 'string', maxLength: 64, description: 'Seedream：终端用户固定且唯一的英文标识（可用哈希值）。' },
     }, required: ['prompt'], additionalProperties: false,
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-  { name: 'onethingai_video', description: '通过 OneThingAI（Seedance 2.0 Fast）生成视频：文生视频、首帧/首尾帧生视频、参考图/视频/音频生视频，可同步生成声音。会创建一个付费任务并等待最多 videoWaitSeconds 秒；未完成时返回任务 ID，之后用 onethingai_video_status 继续查询，不要重新创建。会消耗 OneThingAI API 额度。', inputSchema: {
+  { name: 'onethingai_video', description: '通过 OneThingAI 生成视频（Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5、MiniMax-H3、通义万相 Wan 3.0）：文生视频、首帧/首尾帧、参考图/视频/音频生视频。省略 model 时使用 defaultVideoModel。会创建一个付费任务并等待最多 videoWaitSeconds 秒；未完成时返回任务 ID，之后用 onethingai_video_status（带上同一个 model）继续查询，不要重新创建。各模型支持的参数不同，不支持的参数会直接报错。', inputSchema: {
     type: 'object', properties: {
-      prompt: { type: 'string', minLength: 1, description: '视频内容描述。支持中文、英文、日语、印尼语、西班牙语、葡萄牙语。' },
+      model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '视频模型；省略时用 defaultVideoModel。' },
+      prompt: { type: 'string', minLength: 1, description: '视频内容描述。用样片 draft_task_id 生成正式视频时可省略。' },
       first_frame: { type: 'string', description: '首帧图片：本机图片完整路径、file://、https:// 链接、asset://素材ID 或 data URL。' },
       last_frame: { type: 'string', description: '尾帧图片（需同时给 first_frame），格式同 first_frame。' },
       reference_images: { type: 'array', items: { type: 'string' }, description: '参考图片（多模态参考生视频），格式同 first_frame。不能与首帧/尾帧同时使用。' },
       reference_videos: { type: 'array', items: { type: 'string' }, description: '参考视频：本机视频完整路径（MP4/MOV/WebM/AVI，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
       reference_audios: { type: 'array', items: { type: 'string' }, description: '参考音频：本机音频完整路径（MP3/WAV/M4A/AAC/OGG/FLAC，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
-      resolution: { type: 'string', enum: ['480p', '720p'], description: '默认 720p；不支持 1080p。' },
-      ratio: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], description: '默认 adaptive（根据输入自动选择）。' },
-      duration: { type: 'integer', description: '时长（秒）：4 到 15，或 -1 表示智能时长。' },
+      resolution: { type: 'string', description: 'Seedance 2.0 Fast/Mini：480p、720p；Seedance 2.0/2.5：480p、720p、1080p；MiniMax-H3：768P、2K；Wan 3.0：480P、720P、1080P。' },
+      ratio: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], description: '默认 adaptive。Wan 3.0 不支持 21:9。' },
+      duration: { type: 'integer', description: '时长（秒）：Seedance 2.0 系列与 MiniMax-H3 为 4–15，Seedance 2.5 为 4–30，Wan 3.0 为 2–30；-1 表示智能时长（MiniMax-H3 不支持）。' },
       generate_audio: { type: 'boolean', description: '是否生成有声视频，默认 true。' },
       watermark: { type: 'boolean', description: '是否加水印，默认 false。' },
       return_last_frame: { type: 'boolean', description: '是否返回尾帧图片，默认 false。' },
-      web_search: { type: 'boolean', description: '是否允许联网搜索辅助生成。' },
+      web_search: { type: 'boolean', description: 'Seedance：是否允许联网搜索辅助生成。' },
+      seed: { type: 'integer', description: 'Seedance 2.5、MiniMax-H3：随机种子。' },
+      draft: { type: 'boolean', description: 'Seedance 2.5：样片模式，低成本生成 480p 预览。' },
+      draft_task_id: { type: 'string', description: 'Seedance 2.5：用已成功的样片任务 ID 生成正式视频。' },
+      omni_reference_task_type: { type: 'string', enum: ['auto', 'reference', 'edit', 'extend'], description: 'Seedance 2.5：全模态参考任务类型（参考生视频、视频编辑、视频延长）。' },
+      output_format: { type: 'string', enum: ['mp4', 'mov'], description: 'Seedance 2.5：输出格式。' },
+      enable_thinking: { type: 'boolean', description: 'Wan 3.0：是否启用思考。' },
+      prompt_extend: { type: 'boolean', description: 'Wan 3.0：是否智能改写提示词。' },
       safety_identifier: { type: 'string', description: '终端用户标识（建议哈希值），协助安全检测。' },
       wait_seconds: { type: 'integer', minimum: 0, maximum: 280, description: '本次最多等待多少秒，默认用配置中的 videoWaitSeconds。' },
-    }, required: ['prompt'], additionalProperties: false,
+    }, additionalProperties: false,
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-  { name: 'onethingai_video_status', description: '查询 OneThingAI 视频任务。最多等待 wait_seconds 秒（默认 videoWaitSeconds）；完成后下载视频并返回链接。查询不会重复计费。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, wait_seconds: { type: 'integer', minimum: 0, maximum: 280 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
-  { name: 'onethingai_video_cancel', description: '取消仍在排队（queued）的 OneThingAI 视频任务；正在生成（running）的任务不能取消。只在用户明确要求取消时调用。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
+  { name: 'onethingai_video_status', description: '查询 OneThingAI 视频任务。最多等待 wait_seconds 秒（默认 videoWaitSeconds）；完成后下载视频并返回链接。查询不会重复计费。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '创建任务时用的视频模型（必须相同）；省略时用 defaultVideoModel。' }, wait_seconds: { type: 'integer', minimum: 0, maximum: 280 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
+  { name: 'onethingai_video_cancel', description: '取消仍在排队（queued）的 OneThingAI 视频任务；正在生成（running）的任务不能取消，Wan 3.0 不支持取消。只在用户明确要求取消时调用。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '创建任务时用的视频模型；省略时用 defaultVideoModel。' } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
 ];
 
 const KEY_SOURCES = {
@@ -120,15 +128,18 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   // ---- Video (Seedance 2.0 Fast, Volcano protocol v3) ----
-  async function videoContext() {
+  async function videoContext(requested) {
     await settings.addMissingFields?.().catch(() => {});
     const config = await settings.read();
-    const model = config.enabledVideoModels[0];
-    if (!model) throw new Error('视频生成已关闭（enabledVideoModels 为空）。可在配置文件中启用 doubao-seedance-2-0-fast-260128。');
+    if (!config.enabledVideoModels.length) throw new Error('视频生成已关闭（enabledVideoModels 为空）。可在配置文件中启用视频模型。');
+    const model = requested ?? config.defaultVideoModel;
+    videoModelSpec(model);
+    if (!config.enabledVideoModels.includes(model)) throw new Error(`视频模型 ${model} 未启用。已启用：${config.enabledVideoModels.join('、')}`);
     const { value: key } = await findKey();
     if (!key) throw new Error(`尚未配置 OneThingAI API Key。请先调用 onethingai_setup，然后由用户把 API Key 粘贴到 ${settings.path} 的 apiKey 中。不要把密钥粘贴到聊天中。`);
     const http = new HttpExecutor({ fetchImpl });
-    const url = resolveEndpoints(config).videoTasks;
+    const endpoints = resolveEndpoints(config);
+    const url = { seedance: endpoints.videoTasks, minimax: endpoints.minimaxVideo, minimaxQuery: endpoints.minimaxVideoQuery, wan: endpoints.wanVideo, wanTasks: endpoints.wanTasks };
     const send = (request) => http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
     return { config, model, key, url, send };
   }
@@ -146,7 +157,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     let task;
     let checks = 0;
     for (;;) {
-      const { result, debug } = await ctx.send(buildVideoStatusRequest(taskId, ctx.url));
+      const { result, debug } = await ctx.send(buildVideoStatusRequest(taskId, ctx.url, ctx.model));
       checks++;
       task = result;
       if (debug) debugs.splice(1, debugs.length - 1, { ...debug, label: `查询任务状态（第 ${checks} 次）` });
@@ -177,9 +188,9 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   async function runVideo(args) {
-    const ctx = await videoContext();
+    const ctx = await videoContext(args.model);
     const waitSeconds = waitFrom(args, ctx.config);
-    const { wait_seconds, ...input } = args;
+    const { wait_seconds, model, ...input } = args;
     const request = buildCreateVideoRequest(await prepareVideoInputs(input), ctx.url, ctx.model);
     const debugs = [];
     let created;
@@ -192,7 +203,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   async function runVideoStatus(args) {
-    const ctx = await videoContext();
+    const ctx = await videoContext(args.model);
     return finishVideo(ctx, args.task_id, waitFrom(args, ctx.config), [], { created: false });
   }
 
@@ -214,8 +225,9 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   async function runVideoCancel(args) {
-    const ctx = await videoContext();
-    try { return (await ctx.send(buildVideoCancelRequest(args.task_id, ctx.url))).result; }
+    const ctx = await videoContext(args.model);
+    const request = buildVideoCancelRequest(args.task_id, ctx.url, ctx.model);
+    try { return (await ctx.send(request)).result; }
     catch (error) { throw videoFailure(error, ctx.key, [], ctx.config); }
   }
 
@@ -288,7 +300,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
         return { ...state.config, ...base, configError: state.configError, resolvedEndpoints: resolveEndpoints(state.config), settingsSchema: CONFIG_SCHEMA,
           routingNote: '这是 Skill 的默认偏好，不是强制全局路由；始终尊重用户明确指定的其他工具。' };
       }
-      if (name === 'onethingai_update_settings') return settings.update(args);
+      if (name === 'onethingai_update_settings') { await settings.addMissingFields?.().catch(() => {}); return settings.update(args); }
       if (name === 'onethingai_video') return (await runVideo(args)).output;
       if (name === 'onethingai_video_status') return (await runVideoStatus(args)).output;
       if (name === 'onethingai_video_cancel') return runVideoCancel(args);

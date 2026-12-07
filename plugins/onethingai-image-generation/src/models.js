@@ -39,9 +39,9 @@ function parseJsonResponse(payload) {
   return payload;
 }
 
-class Oim25feAdapter {
-  id = MODEL_IDS.OIM25FE;
-  displayName = 'OIM25FE';
+// OpenAI family (OIM25FE, OIM25SBT, OIM2): identical API, only the model differs.
+class OimAdapter {
+  constructor(id) { this.id = id; this.displayName = id; }
   description = '支持文本生成图像及图像编辑（可传多张图片），可配置图像尺寸和生成质量。';
   operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑（支持多张图片）' });
 
@@ -62,13 +62,13 @@ class Oim25feAdapter {
       for (const key of ['size', 'quality']) appendField(form, key, input[key]);
       return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...(input.size ? { size: input.size } : {}), ...(input.quality ? { quality: input.quality } : {}) }, parse: (payload) => normalizeImageData(parseJsonResponse(payload).data, payload) };
     }
-    throw new Error(`OIM25FE 不支持操作: ${operation}`);
+    throw new Error(`${this.id} 不支持操作: ${operation}`);
   }
 }
 
-class Gim3p4kAdapter {
-  id = MODEL_IDS.GIM3P4K;
-  displayName = 'GIM3P4K';
+// Gemini family (GIM3P, GIM3P4K, GIM31F, GIM31F2K, GIM31F4K): identical API, the model sets the output size.
+class GimAdapter {
+  constructor(id, displayName = id) { this.id = id; this.displayName = displayName; }
   description = '支持文本生成图像、图像编辑（可传多张图片）及多图融合，可配置宽高比与随机种子。';
   operations = Object.freeze({ generate: '文本生成图像', edit: '图像编辑', compose: '多图编辑与融合' });
 
@@ -89,7 +89,7 @@ class Gim3p4kAdapter {
       for (const key of ['aspect_ratio', 'seed']) appendField(form, key, input[key]);
       return { url: urls.imageEdits, method: 'POST', headers: {}, body: form, debugBody: { model: this.id, [field]: images.length === 1 ? imageMetadata(images[0]) : images.map(imageMetadata), prompt, ...(input.aspect_ratio ? { aspect_ratio: input.aspect_ratio } : {}), ...(input.seed !== undefined ? { seed: input.seed } : {}) }, parse: (payload) => provisionalGimParse(payload) };
     }
-    throw new Error(`GIM3P4K 不支持操作: ${operation}`);
+    throw new Error(`${this.displayName} 不支持操作: ${operation}`);
   }
 }
 
@@ -103,7 +103,7 @@ function editImages(input) {
 function provisionalGimParse(payload) {
   const parsed = parseJsonResponse(payload);
   const data = parsed.data ?? parsed.images ?? parsed.output ?? [];
-  if (!Array.isArray(data)) throw new Error('GIM3P4K 响应中的图像结果不是数组');
+  if (!Array.isArray(data)) throw new Error('Gemini 图像响应中的结果不是数组');
   return normalizeImageData(data, { raw: parsed, provisional: true });
 }
 
@@ -210,5 +210,10 @@ function imageMetadata(image) {
   return { content: '[OMITTED: image data]' };
 }
 
-export const MODEL_ADAPTERS = Object.freeze([new Oim25feAdapter(), new Gim3p4kAdapter(), new SeedreamAdapter()]);
+export const MODEL_ADAPTERS = Object.freeze([
+  ...[MODEL_IDS.OIM25FE, MODEL_IDS.OIM25SBT, MODEL_IDS.OIM2].map((id) => new OimAdapter(id)),
+  ...[MODEL_IDS.GIM3P4K, MODEL_IDS.GIM3P, MODEL_IDS.GIM31F4K, MODEL_IDS.GIM31F2K].map((id) => new GimAdapter(id)),
+  new GimAdapter(MODEL_IDS.GIM31F, 'GIM31F（gemini-3.1-flash-image）'),
+  new SeedreamAdapter(),
+]);
 export const MODEL_MAP = new Map(MODEL_ADAPTERS.map((adapter) => [adapter.id, adapter]));

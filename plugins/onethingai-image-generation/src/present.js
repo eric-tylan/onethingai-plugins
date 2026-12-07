@@ -224,7 +224,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
   const stamp = timestamp(now);
   const lines = ['【回复要求｜请严格照做】'];
   const blocks = [];
-  const summary = { model: output.model, taskId: task.taskId, status: task.status, progress: task.progress, duration: task.duration, resolution: task.resolution, ratio: task.ratio, framesPerSecond: task.framesPerSecond, generateAudio: task.generateAudio, usage: task.usage };
+  const summary = { model: output.model, taskId: task.taskId, status: task.status, seed: task.seed, draft: task.draft, progress: task.progress, duration: task.duration, resolution: task.resolution, ratio: task.ratio, framesPerSecond: task.framesPerSecond, generateAudio: task.generateAudio, usage: task.usage };
   if (task.status === 'succeeded') {
     const video = task.videoUrl ? await saveRemote(task.videoUrl, folder.path, `onethingai-${stamp}-1`, fetchImpl, 'video') : undefined;
     summary.videoUrl = task.videoUrl;
@@ -249,7 +249,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
     const percent = typeof task.progress === 'number' ? `，进度约 ${Math.round(task.progress <= 1 ? task.progress * 100 : task.progress)}%` : '';
     lines.push(
       `- 视频还在生成中（状态：${task.status === 'queued' ? '排队中' : '生成中'}${percent}）。任务 ID：${task.taskId}`,
-      '- 告诉用户视频还在生成，并给出任务 ID。之后调用 onethingai_video_status（task_id 用上面的 ID）继续查询；用户要求时或你还在同一轮工作时可以直接继续查询。',
+      `- 告诉用户视频还在生成，并给出任务 ID。之后调用 onethingai_video_status 继续查询，参数 task_id 为 "${task.taskId}"，model 为 "${output.model}"（必须与创建时相同）；用户要求时或你还在同一轮工作时可以直接继续查询。`,
       '- 不要重新调用 onethingai_video 创建新任务：那会再次计费。',
     );
   }

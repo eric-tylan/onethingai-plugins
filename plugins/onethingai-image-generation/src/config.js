@@ -3,14 +3,27 @@ import { VIDEO_MODEL_IDS } from './video.js';
 
 export const MODEL_IDS = Object.freeze({
   OIM25FE: 'OIM25FE',
+  OIM25SBT: 'OIM25SBT',
+  OIM2: 'OIM2',
   GIM3P4K: 'GIM3P4K',
+  GIM3P: 'GIM3P',
+  GIM31F4K: 'GIM31F4K',
+  GIM31F2K: 'GIM31F2K',
+  // The GIM31F console page uses this model ID.
+  GIM31F: 'gemini-3.1-flash-image',
   SEEDREAM_55: 'doubao-seedream-5-5-261028',
 });
 
 // Shown in config.json for reference; the file's enabledModels must use these IDs.
 export const MODEL_SUMMARIES = Object.freeze({
-  [MODEL_IDS.OIM25FE]: '文本生成图像、图像编辑',
-  [MODEL_IDS.GIM3P4K]: '文本生成图像、单图编辑、多图融合',
+  [MODEL_IDS.OIM25FE]: 'OpenAI 系列：文本生成图像、图像编辑（可多图）',
+  [MODEL_IDS.OIM25SBT]: 'OpenAI 系列：文本生成图像、图像编辑（可多图）',
+  [MODEL_IDS.OIM2]: 'OpenAI 系列：文本生成图像、图像编辑（可多图）',
+  [MODEL_IDS.GIM3P4K]: 'Gemini 3 Pro，4K：文本生成图像、图像编辑、多图融合',
+  [MODEL_IDS.GIM3P]: 'Gemini 3 Pro，1K：文本生成图像、图像编辑、多图融合',
+  [MODEL_IDS.GIM31F4K]: 'Gemini 3.1 Flash，4K：文本生成图像、图像编辑、多图融合',
+  [MODEL_IDS.GIM31F2K]: 'Gemini 3.1 Flash，2K：文本生成图像、图像编辑、多图融合',
+  [MODEL_IDS.GIM31F]: 'Gemini 3.1 Flash（GIM31F），1K：文本生成图像、图像编辑、多图融合',
   [MODEL_IDS.SEEDREAM_55]: 'Seedream 5.5（豆包）：文本生成、参考图生成、透明背景、图层拆分、文字识别',
 });
 
@@ -19,12 +32,17 @@ export const DEFAULT_ENDPOINTS = Object.freeze({
   imageEdits: '/v2/openai/images/edits',
   seedreamGenerations: '/api/v3/images/generations',
   videoTasks: '/api/v3/contents/generations/tasks',
+  minimaxVideo: '/v2/video_generation',
+  minimaxVideoQuery: '/v2/query/video_generation',
+  wanVideo: '/api/v1/services/aigc/video-generation/video-synthesis',
+  wanTasks: '/api/v1/tasks',
 });
 
 export const DEFAULT_CONFIG = Object.freeze({
   defaultModel: MODEL_IDS.OIM25FE,
-  enabledModels: Object.freeze([MODEL_IDS.OIM25FE, MODEL_IDS.GIM3P4K, MODEL_IDS.SEEDREAM_55]),
-  enabledVideoModels: Object.freeze([VIDEO_MODEL_IDS.SEEDANCE_20_FAST]),
+  enabledModels: Object.freeze(Object.values(MODEL_IDS)),
+  defaultVideoModel: VIDEO_MODEL_IDS.SEEDANCE_20_FAST,
+  enabledVideoModels: Object.freeze(Object.values(VIDEO_MODEL_IDS)),
   videoWaitSeconds: 240,
   showImages: true,
   saveToFolder: false,
@@ -56,6 +74,8 @@ export function validateConfig(input = {}) {
   const unknownVideo = config.enabledVideoModels.filter((model) => !Object.values(VIDEO_MODEL_IDS).includes(model));
   if (unknownVideo.length) throw new Error(`enabledVideoModels 中有不支持的模型：${unknownVideo.join('、')}。可选值：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
   config.enabledVideoModels = [...new Set(config.enabledVideoModels)];
+  if (!Object.values(VIDEO_MODEL_IDS).includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel 只能是：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
+  if (config.enabledVideoModels.length && !config.enabledVideoModels.includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel（${config.defaultVideoModel}）必须是 enabledVideoModels 中的一个`);
   const wait = config.videoWaitSeconds;
   if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error('videoWaitSeconds 必须是 0 到 280 之间的整数（秒）');
   for (const key of ['showImages', 'saveToFolder', 'developerMode', 'preferForAllImages']) {
@@ -118,3 +138,8 @@ export const CONFIG_SCHEMA = Object.freeze({
     { key: 'requestTimeoutSeconds', label: '请求超时（秒）', type: 'number' },
   ],
 });
+
+/** Every model this version knows; files remember it so later versions can enable only new models. */
+export const ALL_MODEL_IDS = Object.freeze([...Object.values(MODEL_IDS), ...Object.values(VIDEO_MODEL_IDS)]);
+// Models known before files recorded knownModels (0.7.x and earlier).
+export const LEGACY_KNOWN_MODELS = Object.freeze(['OIM25FE', 'GIM3P4K', 'doubao-seedream-5-5-261028', 'doubao-seedance-2-0-fast-260128']);

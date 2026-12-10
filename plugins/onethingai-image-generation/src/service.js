@@ -4,7 +4,7 @@ import { MODEL_MAP, SEEDREAM_MAX_IMAGE_BYTES } from './models.js';
 import { SettingsStore, resolveApiKey } from './settings.js';
 import { openInEditor } from './editor.js';
 import { sanitizeDebug, redactSecretValues } from './sanitize.js';
-import { presentImageResult, presentError, hostClientName } from './present.js';
+import { presentImageResult, presentError, hostClientName, cleanTempFolder, mediaFolder, pruneLogs } from './present.js';
 import { join } from 'node:path';
 import { loadImageInput, loadMediaForVideo } from './image-input.js';
 import { VIDEO_MODEL_IDS, buildCreateVideoRequest, buildVideoStatusRequest, buildVideoCancelRequest, isFinished, videoModelSpec } from './video.js';
@@ -140,13 +140,17 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     const http = new HttpExecutor({ fetchImpl });
     const endpoints = resolveEndpoints(config);
     const url = { seedance: endpoints.videoTasks, minimax: endpoints.minimaxVideo, minimaxQuery: endpoints.minimaxVideoQuery, wan: endpoints.wanVideo, wanTasks: endpoints.wanTasks };
-    const send = (request) => http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
-    return { config, model, key, url, send };
+    const briefs = [];
+    const send = async (request) => {
+      try { const reply = await http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse }); if (reply.brief) briefs.push(reply.brief); return reply; }
+      catch (error) { if (error.brief) briefs.push(error.brief); throw error; }
+    };
+    return { config, model, key, url, send, briefs };
   }
 
   function videoFailure(error, key, debugs, config) {
     const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : (error.upstreamMessage ? `OneThingAI 视频请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 视频请求失败，请检查参数、密钥权限和上游服务。'));
-    failure.code = error.code; failure.status = error.status;
+    failure.code = error.code; failure.status = error.status; failure.brief = error.brief;
     const records = [...debugs, error.details].filter(Boolean);
     failure.details = config.developerMode && records.length ? redactSecretValues(records.map(record => sanitizeDebug(record, { maxStringLength: 200000 })), [key]) : undefined;
     return failure;
@@ -220,7 +224,8 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       error.userFacing = true; error.code = 'VIDEO_FAILED';
       throw videoFailure(error, ctx.key, debugs.filter(Boolean), ctx.config);
     }
-    const output = redactSecretValues({ model: ctx.model, ...extra, task, debug: debugs.filter(Boolean) }, [ctx.key]);
+    const upstream = [...new Set([ctx.briefs[0], ctx.briefs.at(-1)].filter(Boolean))];
+    const output = redactSecretValues({ model: ctx.model, ...extra, task, upstream, debug: debugs.filter(Boolean) }, [ctx.key]);
     return { config: ctx.config, output };
   }
 
@@ -253,12 +258,21 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       const safe = new Error(error.upstreamMessage ? `OneThingAI 请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
       safe.code = error.code;
       safe.status = error.status;
+      safe.brief = error.brief;
       safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 200000 }), [key]) : undefined;
       throw safe;
     }
   }
 
   return {
+    /** Housekeeping when a host connects: old temp media (24 h) and old developer logs (7 days). Never throws. */
+    async cleanup() {
+      try {
+        const config = await settings.read();
+        if (!config.saveToFolder) await cleanTempFolder(mediaFolder(config).path);
+        await pruneLogs(join(settings.directory, 'logs'));
+      } catch { /* best effort */ }
+    },
     /** MCP content for a tool call: images shown inline, dev-mode log appended. */
     async respond(name, args = {}) {
       try {

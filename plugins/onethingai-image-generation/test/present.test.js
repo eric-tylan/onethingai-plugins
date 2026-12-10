@@ -123,3 +123,23 @@ test('config file has showImages true by default and it can be changed in chat',
   assert.equal(file.showImages, false);
   assert.equal(file.apiKey, KEY);
 });
+
+test('developer logs older than seven days are pruned; other files stay', async () => {
+  const { mkdtemp, writeFile, utimes, readdir } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { pruneLogs } = await import('../src/present.js');
+  const dir = await mkdtemp(join(tmpdir(), 'onethingai-logs-'));
+  for (const name of ['devlog-20261101-101010-001.txt', 'devlog-20261209-101010-001.txt', 'notes.txt']) await writeFile(join(dir, name), 'x');
+  const old = new Date(Date.now() - 8 * 24 * 3600 * 1000);
+  await utimes(join(dir, 'devlog-20261101-101010-001.txt'), old, old);
+  await utimes(join(dir, 'notes.txt'), old, old);
+  assert.equal(await pruneLogs(dir), 1);
+  assert.deepEqual((await readdir(dir)).sort(), ['devlog-20261209-101010-001.txt', 'notes.txt']);
+});
+
+test('upstream brief: status, reason and request ID in one line', async () => {
+  const { upstreamBrief } = await import('../src/http.js');
+  assert.equal(upstreamBrief(200, { 'x-request-id': 'r1' }, { id: 'j', task: { status: 'succeeded' } }), 'HTTP 200 · 状态 succeeded · 请求 ID r1');
+  assert.equal(upstreamBrief(400, {}, { error: { message: 'invalid params, ratio is required' } }), 'HTTP 400 · invalid params, ratio is required');
+});

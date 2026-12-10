@@ -107,10 +107,29 @@ function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFil
     if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
   if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
-  if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），24 小时后自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
+  if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
   lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
   return lines.join('\n');
+}
+
+const LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const LOG_FILE = /^devlog-\d{8}-\d{6}-\d{3}\.txt$/;
+
+/** Deletes this plugin's developer logs older than seven days. */
+export async function pruneLogs(directory, now = Date.now(), retentionMs = LOG_RETENTION_MS) {
+  if (!directory) return 0;
+  let names;
+  try { names = await readdir(directory); } catch { return 0; }
+  let removed = 0;
+  for (const name of names) {
+    if (!LOG_FILE.test(name)) continue;
+    try {
+      const info = await stat(join(directory, name));
+      if (info.isFile() && now - info.mtimeMs > retentionMs) { await unlink(join(directory, name)); removed++; }
+    } catch { /* already gone or locked */ }
+  }
+  return removed;
 }
 
 async function saveLog(text, directory, stamp) {
@@ -119,6 +138,7 @@ async function saveLog(text, directory, stamp) {
     await mkdir(directory, { recursive: true, mode: 0o700 });
     const path = join(directory, `devlog-${stamp}.txt`);
     await writeFile(path, text + '\n', { mode: 0o600 });
+    await pruneLogs(directory);
     return path;
   } catch { return undefined; }
 }
@@ -129,7 +149,7 @@ function timestamp(date) {
 }
 
 export async function presentError(error, { logDirectory, now = new Date() } = {}) {
-  const content = [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code, status: error.status }) }];
+  const content = [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code, status: error.status, upstream: error.brief }) }];
   if (error.details) {
     const log = formatDevLog(error.details);
     const file = await saveLog(log, logDirectory, timestamp(now));
@@ -247,7 +267,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
     if (task.videoUrl) lines.push(`[下载视频](${task.videoUrl})`);
     if (!video && !task.videoUrl) lines.push('（上游没有返回视频地址，请如实告诉用户。）');
     if (folder.permanent && video) lines.push(`- 视频已永久保存（saveToFolder 已开启），告诉用户保存位置：${video.path}`);
-    if (!folder.permanent && video) lines.push('- 视频只临时保存（saveToFolder 为 false），24 小时后自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明。');
+    if (!folder.permanent && video) lines.push('- 视频只临时保存（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明。');
     if (task.lastFrameUrl) {
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
@@ -266,6 +286,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
       '- 不要重新调用 onethingai_video 创建新任务：那会再次计费。',
     );
   }
+  if (output.upstream?.length) { summary.upstream = output.upstream; lines.push(`- 上游原始响应摘要：${output.upstream.join('；')}。插件的判断（例如“生成中”）与这里的上游状态不一致时，以上游为准，并如实告诉用户。`); }
   const devLog = developerMode && output.debug?.length ? formatDevLog(output.debug) : undefined;
   const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : undefined;
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));

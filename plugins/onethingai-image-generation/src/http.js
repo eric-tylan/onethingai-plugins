@@ -11,6 +11,19 @@ export function upstreamReason(body) {
   return typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined;
 }
 
+// One short line about what the upstream answered, kept even without developer mode, so the model can
+// check the plugin's reading against the upstream's own words (status, reason, request ID). Nothing else.
+export function upstreamBrief(status, headers = {}, body) {
+  const parts = [`HTTP ${status}`];
+  const state = body && typeof body === 'object' ? (body.status ?? body.task?.status ?? body.data?.status ?? body.output?.task_status) : undefined;
+  if (typeof state === 'string' && state) parts.push(`状态 ${state.slice(0, 40)}`);
+  const reason = upstreamReason(body);
+  if (reason) parts.push(reason);
+  const id = headers['x-request-id'];
+  if (typeof id === 'string' && id) parts.push(`请求 ID ${id.slice(0, 80)}`);
+  return parts.join(' · ');
+}
+
 export class HttpExecutor {
   constructor({ fetchImpl = globalThis.fetch, sdk } = {}) {
     this.fetchImpl = fetchImpl;
@@ -49,11 +62,12 @@ export class HttpExecutor {
       const error = new Error('OneThingAI 上游请求失败');
       error.code = 'UPSTREAM_ERROR'; error.status = response.status; error.details = developerMode ? debug : undefined;
       error.upstreamMessage = upstreamReason(parsed);
+      error.brief = upstreamBrief(response.status, responseInfo.headers, parsed);
       throw error;
     }
     let result;
     try { result = parse ? parse(parsed) : parsed; } catch (error) { if (developerMode && !error.details) error.details = debug; throw error; }
-    return { result, debug };
+    return { result, debug, brief: upstreamBrief(response.status, responseInfo.headers, parsed) };
   }
 }
 

@@ -1,6 +1,6 @@
 {
   "name": "onethingai-image-generation",
-  "version": "0.9.5",
+  "version": "0.9.6",
   "description": "OneThingAI 图片生成与编辑、视频生成，首次对话引导设置，单一配置文件包含密钥、接口与模型设置。",
   "author": {
     "name": "Personal"

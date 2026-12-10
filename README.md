@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.5**
+**当前版本：0.9.6**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
@@ -150,6 +150,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.6 | 支持 ChatGPT 桌面应用（Work 模式本机对话）；WorkBuddy 新对话第一句就能用插件（连接器不再延迟加载）；Mac 版 WorkBuddy 启动脚本 |
 | 0.9.5 | 默认所有图片和视频请求都只用 OneThingAI；新配置中 `preferForAllImages` 默认为 `true`；WorkBuddy / CodeBuddy 中图片能直接显示在对话里 |
 | 0.9.4 | WorkBuddy 版移到单独仓库 onethingai-workbuddy |
 | 0.9.3 | 支持安装到 Claude |

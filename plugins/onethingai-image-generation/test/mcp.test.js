@@ -24,7 +24,7 @@ test('packaged MCP starts, discovers tools, persists settings and rejects invali
     assert.equal(result(await client.callTool({ name: 'onethingai_get_settings', arguments: {} })).authConfigured, false);
     const setup = result(await client.callTool({ name: 'onethingai_setup', arguments: { openFile: false } }));
     assert.equal(setup.created, true); assert.equal(setup.setupRequired, true);
-    const updated = await client.callTool({ name: 'onethingai_update_settings', arguments: { defaultModel: 'GIM3P4K', developerMode: true, preferForAllImages: true } });
+    const updated = await client.callTool({ name: 'onethingai_update_settings', arguments: { defaultModel: 'GIM3P4K', developerMode: true, preferForAllImages: false } });
     assert.equal(result(updated).defaultModel, 'GIM3P4K');
     for (const args of [{ apiKey: 'not-a-real-key' }, { developerMode: 'true' }, { defaultModel: 'bad' }]) {
       assert.equal((await client.callTool({ name: 'onethingai_update_settings', arguments: args })).isError, true);
@@ -34,6 +34,6 @@ test('packaged MCP starts, discovers tools, persists settings and rejects invali
     assert.match(result(missing).error, /API Key/);
     await client.close(); client = await connect(directory);
     const restored = result(await client.callTool({ name: 'onethingai_get_settings', arguments: {} }));
-    assert.equal(restored.defaultModel, 'GIM3P4K'); assert.equal(restored.preferForAllImages, true);
+    assert.equal(restored.defaultModel, 'GIM3P4K'); assert.equal(restored.preferForAllImages, false);
   } finally { if (client) await client.close(); await rm(directory, { recursive: true, force: true }); }
 });

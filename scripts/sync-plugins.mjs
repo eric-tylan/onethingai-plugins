@@ -42,6 +42,8 @@ const manifest = json({
 // Claude, WorkBuddy and CodeBuddy all expand ${CLAUDE_PLUGIN_ROOT}. timeout (ms) covers video tasks,
 // which wait up to 4 minutes inside one tool call.
 const mcp = json({ mcpServers: { onethingai: { type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 300000 } } });
+// WorkBuddy / CodeBuddy show Markdown images from plain paths, not file:// URLs (the server also detects them by name).
+const mcpWorkBuddy = json({ mcpServers: { onethingai: { type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], env: { ONETHINGAI_IMAGE_LINKS: 'path' }, timeout: 300000 } } });
 
 const pluginFiles = (prefix, extra) => {
   const files = new Map();
@@ -85,8 +87,8 @@ if (workbuddyRepo) {
   const files = pluginFiles('onethingai-media', [
     [join('.workbuddy-plugin', 'plugin.json'), manifest],
     [join('.claude-plugin', 'plugin.json'), manifest],
-    ['mcp.json', mcp],
-    ['.mcp.json', mcp],
+    ['mcp.json', mcpWorkBuddy],
+    ['.mcp.json', mcpWorkBuddy],
     [join('ai.workbuddy', 'assets', 'icon.svg'), Buffer.from(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#2563EB"/>' +
       '<rect x="12" y="16" width="26" height="20" rx="3" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="23" r="3" fill="#fff"/>' +
@@ -101,6 +103,8 @@ if (workbuddyRepo) {
     'rem Starts the OneThingAI MCP server. Finds node.exe even when "node" is not on PATH.',
     'rem Set ONETHINGAI_NODE to the full path of node.exe to choose one yourself.',
     'setlocal',
+    'rem WorkBuddy shows images from plain paths (C:/...), not file:// URLs.',
+    'if not defined ONETHINGAI_IMAGE_LINKS set "ONETHINGAI_IMAGE_LINKS=path"',
     'set "SERVER=%~dp0dist\\server.cjs"',
     'set "FOUND="',
     'if defined ONETHINGAI_NODE if exist "%ONETHINGAI_NODE%" set "FOUND=%ONETHINGAI_NODE%"',

@@ -1,6 +1,6 @@
 {
   "name": "onethingai-media",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "description": "OneThingAI 多媒体生成：生成和编辑图片、生成视频（OIM、Gemini、Seedream、Seedance、MiniMax、通义万相）。首次对话引导设置，单一配置文件包含密钥与全部设置。",
   "author": {
     "name": "eric-tylan"

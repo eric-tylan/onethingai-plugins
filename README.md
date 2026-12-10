@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.4**
+**当前版本：0.9.5**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、Claude、DeepSeek Harness（dsh）和 WorkBuddy，各个应用共用同一份配置和 API Key。
 
@@ -70,7 +70,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 - 用 Seedance 生成一段 5 秒的视频，一只戴墨镜的猫在天台上跳舞
 - （附上图片）用 Seedance 把这张图做成视频，海浪慢慢拍打岩石
 
-想连 OneThingAI 都不用说，就打开 `preferForAllImages`（说"以后图片都默认用 OneThingAI"），之后画图、改图都会默认用本插件。
+不用提 OneThingAI：画图、改图、做视频默认都只用本插件（`preferForAllImages` 默认开启）。想改回用软件自带的出图，就把它改成 `false`。
 
 视频可以说明清晰度、时长、画面比例（16:9、9:16、1:1 等）、是否要声音、是否加水印。
 
@@ -110,7 +110,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 | `showImages` | `true` | 在对话中显示图片 |
 | `saveToFolder` | `false` | 永久保存图片和视频 |
 | `saveFolder` / `tempFolder` | 见上表 | 永久保存 / 临时存放的文件夹 |
-| `preferForAllImages` | `false` | 不提 OneThingAI 的图片请求也交给本插件 |
+| `preferForAllImages` | `true` | 所有图片和视频请求都只用本插件 |
 | `developerMode` | `false` | 开发者模式 |
 
 配置文件在 `~/.config/onethingai-plugin/config.json`（Windows：`C:\Users\你的用户名\.config\onethingai-plugin\config.json`）。文件开头的 `_说明` 里写了每一项的含义。
@@ -130,7 +130,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 **没有反应或提示没有工具**：完全退出应用再打开，新建对话；再确认装了 Node.js 20 以上。
 
-**画图时没用 OneThingAI**：在话里提到 OneThingAI，或打开 `preferForAllImages`。
+**画图时没用 OneThingAI**：确认 `preferForAllImages` 为 `true`（0.9.5 之前生成的配置文件里是 `false`，要手动改），并重新上传技能；仍不行就在话里提到 OneThingAI。
 
 **图片没显示**：确认 `showImages` 为 `true`，保存路径只用英文、不带空格。
 
@@ -142,6 +142,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.5 | 默认所有图片和视频请求都只用 OneThingAI；新配置中 `preferForAllImages` 默认为 `true`；WorkBuddy / CodeBuddy 中图片能直接显示在对话里 |
 | 0.9.4 | WorkBuddy 版移到单独仓库 onethingai-workbuddy |
 | 0.9.3 | 支持安装到 Claude |
 | 0.9.1–0.9.2 | 支持 WorkBuddy / CodeBuddy |

@@ -14,6 +14,19 @@ const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 const TEMP_RETENTION_MS = 24 * 60 * 60 * 1000;
 const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
 
+// WorkBuddy / CodeBuddy show Markdown images from plain local paths (C:/… or /Users/…) but not
+// from file:// URLs; other hosts take file:// URLs. ONETHINGAI_IMAGE_LINKS=path|file overrides.
+let hostClient = '';
+export function setHostClient(name) { hostClient = typeof name === 'string' ? name : ''; }
+export function hostClientName() { return hostClient; }
+export function localMediaLink(path, env = process.env) {
+  const forced = String(env.ONETHINGAI_IMAGE_LINKS || '').trim().toLowerCase();
+  const style = forced === 'path' || forced === 'file' ? forced : /workbuddy|codebuddy/i.test(hostClient) ? 'path' : 'file';
+  if (style === 'file') return pathToFileURL(path).href;
+  const plain = path.replace(/\\/g, '/');
+  return /[\s()<>]/.test(plain) ? `<${plain}>` : plain;
+}
+
 /** Permanent folder when saveToFolder is true, otherwise the temp folder (display only). */
 export function mediaFolder({ saveToFolder = false, saveFolder, tempFolder } = {}) {
   const defaults = defaultFolders();
@@ -55,7 +68,7 @@ export async function presentImageResult(output, { showImages = true, developerM
       try {
         await mkdir(directory, { recursive: true });
         await writeFile(path, loaded.bytes);
-        saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${pathToFileURL(path).href})` });
+        saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(path)})` });
       } catch { /* not saved: the URL below is still given */ }
       if (showImages) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
@@ -230,7 +243,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
     summary.videoUrl = task.videoUrl;
     summary[folder.permanent ? 'savedTo' : 'tempFile'] = video?.path;
     lines.push('- 视频已生成。桌面应用不能在对话中直接播放视频，把下面的链接原样放进回复，用户点击即可打开：');
-    if (video) lines.push(`[▶ 打开视频（${describe(task)}）](${pathToFileURL(video.path).href})`);
+    if (video) lines.push(`[▶ 打开视频（${describe(task)}）](${localMediaLink(video.path)})`);
     if (task.videoUrl) lines.push(`[下载视频](${task.videoUrl})`);
     if (!video && !task.videoUrl) lines.push('（上游没有返回视频地址，请如实告诉用户。）');
     if (folder.permanent && video) lines.push(`- 视频已永久保存（saveToFolder 已开启），告诉用户保存位置：${video.path}`);
@@ -240,7 +253,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
         blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
-        lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${pathToFileURL(frame.path).href})`);
+        lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
       }
     }
   } else if (task.status === 'cancelled') {

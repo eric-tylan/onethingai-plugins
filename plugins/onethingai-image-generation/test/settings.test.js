@@ -24,12 +24,12 @@ test('credentials never enter ordinary config and failed updates are atomic', as
 test('settings survive restart, preserve partial changes, and reject credential fields', async t => {
   const directory = await temp(t);
   const store = new SettingsStore(directory);
-  assert.equal((await store.read()).preferForAllImages, false);
-  await store.update({ defaultModel: 'GIM3P4K', developerMode: true, preferForAllImages: true });
+  assert.equal((await store.read()).preferForAllImages, true);
+  await store.update({ defaultModel: 'GIM3P4K', developerMode: true, preferForAllImages: false });
   const restarted = new SettingsStore(directory);
   assert.equal((await restarted.read()).defaultModel, 'GIM3P4K');
   await restarted.update({ developerMode: false });
-  assert.equal((await restarted.read()).preferForAllImages, true);
+  assert.equal((await restarted.read()).preferForAllImages, false);
   await assert.rejects(store.update({ apiKey: 'private-test-key' }));
   await assert.rejects(store.update({ enabledModels: ['OIM25FE'] }));
   assert.equal((await store.read()).defaultModel, 'GIM3P4K');
@@ -39,9 +39,9 @@ test('settings survive restart, preserve partial changes, and reject credential 
 
 test('concurrent settings edits preserve independent preferences', async t => {
   const store = new SettingsStore(await temp(t));
-  await Promise.all([store.update({ developerMode: true }), store.update({ preferForAllImages: true })]);
+  await Promise.all([store.update({ developerMode: true }), store.update({ preferForAllImages: false })]);
   assert.equal((await store.read()).developerMode, true);
-  assert.equal((await store.read()).preferForAllImages, true);
+  assert.equal((await store.read()).preferForAllImages, false);
 });
 
 test('default model, explicit override and bearer header work across all API endpoints', async t => {

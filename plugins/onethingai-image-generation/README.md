@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成（Codex 插件）
 
-版本 0.9.4。安装、使用和设置说明见仓库根目录的 [README](../../README.md)。
+版本 0.9.5。安装、使用和设置说明见仓库根目录的 [README](../../README.md)。
 
 MCP 工具：`onethingai_setup`（首次设置）、`onethingai_get_settings`、`onethingai_update_settings`、`onethingai_image`、`onethingai_video`、`onethingai_video_status`、`onethingai_video_cancel`。
 

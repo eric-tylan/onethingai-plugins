@@ -27,7 +27,7 @@ const CONFIG_NOTES = Object.freeze([
   'videoWaitSeconds：生成视频时最多等待多少秒（0–280，默认 240）；超时后可以稍后继续查询，任务不会丢失。',
   'saveFolder / tempFolder：永久保存和临时存放的文件夹，已按本机系统填好默认值，可改成其他完整路径。路径最好只用英文、不含空格，否则桌面应用可能无法显示图片。',
   'developerMode：默认 false。改成 true（不加引号）后，每次调用后都会打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。',
-  'preferForAllImages：改成 true 时，没有指定工具的图片请求默认交给本插件。',
+  'preferForAllImages：默认 true，所有图片和视频请求都只用本插件；改成 false 后，只在提到 OneThingAI 时才使用。',
   'baseUrl、endpoints、requestTimeoutSeconds：OneThingAI 接口地址与超时，一般不需要修改。',
 ]);
 

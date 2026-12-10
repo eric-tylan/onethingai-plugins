@@ -47,7 +47,7 @@ export const TOOL_DEFINITIONS = [
       reference_videos: { type: 'array', items: { type: 'string' }, description: '参考视频：本机视频完整路径（MP4/MOV/WebM/AVI，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
       reference_audios: { type: 'array', items: { type: 'string' }, description: '参考音频：本机音频完整路径（MP3/WAV/M4A/AAC/OGG/FLAC，≤50 MB）、file://、https:// 链接、asset://素材ID 或 data URL。' },
       resolution: { type: 'string', description: 'Seedance 2.0 Fast/Mini：480p、720p；Seedance 2.0/2.5：480p、720p、1080p；MiniMax-H3：768P、2K；Wan 3.0：480P、720P、1080P。' },
-      ratio: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], description: '默认 adaptive。Wan 3.0 不支持 21:9。' },
+      ratio: { type: 'string', enum: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9', 'adaptive'], description: '默认 adaptive（按首帧或参考图的比例）。MiniMax-H3 纯文字生成时必须是具体比例，不指定则用 16:9。Wan 3.0 不支持 21:9。' },
       duration: { type: 'integer', description: '时长（秒）：Seedance 2.0 系列与 MiniMax-H3 为 4–15，Seedance 2.5 为 4–30，Wan 3.0 为 2–30；-1 表示智能时长（MiniMax-H3 不支持）。' },
       generate_audio: { type: 'boolean', description: '是否生成有声视频，默认 true。' },
       watermark: { type: 'boolean', description: '是否加水印，默认 false。' },
@@ -145,7 +145,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
   }
 
   function videoFailure(error, key, debugs, config) {
-    const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : 'OneThingAI 视频请求失败，请检查参数、密钥权限和上游服务。');
+    const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : (error.upstreamMessage ? `OneThingAI 视频请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 视频请求失败，请检查参数、密钥权限和上游服务。'));
     failure.code = error.code; failure.status = error.status;
     const records = [...debugs, error.details].filter(Boolean);
     failure.details = config.developerMode && records.length ? redactSecretValues(records.map(record => sanitizeDebug(record, { maxStringLength: 200000 })), [key]) : undefined;
@@ -250,7 +250,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     } catch (error) {
       // Input problems found before sending carry no code; their message is already plain and safe.
       if (!error.code) throw new Error(redactSecretValues(error.message, [key]));
-      const safe = new Error('OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
+      const safe = new Error(error.upstreamMessage ? `OneThingAI 请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
       safe.code = error.code;
       safe.status = error.status;
       safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 200000 }), [key]) : undefined;

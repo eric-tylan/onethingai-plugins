@@ -127,6 +127,11 @@ function buildContentProtocol(input, common, urls, model, spec) {
 
   const body = { model, content };
   for (const key of ['resolution', 'ratio', 'duration']) if (common[key] !== undefined) body[key] = common[key];
+  // MiniMax-H3 text-to-video (no image to take the shape from): "ratio is required for text-to-video and must not be adaptive".
+  if (spec.protocol === 'minimax' && !common.frames && !common.lists.images.length) {
+    if (body.ratio === 'adaptive') throw new Error('MiniMax-H3 纯文字生成视频不能用 adaptive 比例，请指定 16:9、9:16、1:1 等比例（不指定时默认 16:9）');
+    if (body.ratio === undefined) body.ratio = '16:9';
+  }
 
   if (spec.protocol === 'minimax') {
     if (input.seed !== undefined) body.seed = input.seed;
@@ -221,13 +226,15 @@ export function buildVideoCancelRequest(taskId, urls, model = VIDEO_MODEL_IDS.SE
 
 /** Seedance and MiniMax tasks. processing / queued / running all count as not finished. */
 export function normalizeContentTask(data = {}, requestedId) {
+  // MiniMax-H3 queries answer { id, job_id, model, task: { status, content: { url }, ... } }: the state is one level down.
+  if (data && typeof data.task === 'object' && data.task && data.status === undefined) data = { ...data.task, job_id: data.job_id || data.id };
   const raw = String(data.status ?? '').toLowerCase();
   const status = ['succeeded', 'failed', 'cancelled', 'queued'].includes(raw) ? raw : raw === 'canceled' ? 'cancelled' : 'running';
   return {
     taskId: data.job_id || requestedId || data.id,
     status,
     progress: typeof data.progress === 'number' ? data.progress : undefined,
-    videoUrl: data.content?.video_url || data.result?.data?.[0]?.url,
+    videoUrl: data.content?.video_url || data.content?.url || data.result?.data?.[0]?.url,
     lastFrameUrl: data.content?.last_frame_url,
     error: data.error ? { code: data.error.code, message: data.error.message } : undefined,
     duration: data.duration, resolution: data.resolution, ratio: data.ratio, framesPerSecond: data.framespersecond,

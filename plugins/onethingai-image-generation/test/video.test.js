@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { normalizeContentTask } from '../src/video.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -227,4 +228,13 @@ test('new video models: Seedance variants differ in limits; MiniMax and Wan use 
   assert.deepEqual(calls.find(c => c.url === WAN).body, { model: 'wan3.0-video', input: { prompt: '猫', media: [{ type: 'reference_image', url: 'https://a.example.com/c.jpg' }] }, parameters: { resolution: '720P', duration: 5, enable_thinking: false } });
   await assert.rejects(service.call('onethingai_video_cancel', { task_id: 'wan-1', model: 'wan3.0-video' }), /不支持取消/);
   await assert.rejects(service.respond('onethingai_video', { model: 'wan3.0-video', prompt: 'x', reference_images: ['asset://a-1'] }), /不支持 asset/);
+});
+
+test('MiniMax-H3 query: status and video URL nested under task', () => {
+  const payload = { id: 'job-1', job_id: 'job-1', model: 'MiniMax-H3', task: { status: 'succeeded', content: { url: 'https://files.example/v.mp4' }, duration: 4, resolution: '768P' }, task_id: 'task_x' };
+  const task = normalizeContentTask(payload, 'job-1');
+  assert.equal(task.status, 'succeeded');
+  assert.equal(task.videoUrl, 'https://files.example/v.mp4');
+  assert.equal(task.taskId, 'job-1');
+  assert.equal(normalizeContentTask({ id: 'job-2', task: { status: 'running' } }, 'job-2').status, 'running');
 });

@@ -5,6 +5,12 @@ function headersToObject(headers) {
   return Object.fromEntries(typeof headers.entries === 'function' ? headers.entries() : Object.entries(headers));
 }
 
+// The upstream's own reason, e.g. { error: { message } }, { message }, MiniMax base_resp. Short and single-line.
+export function upstreamReason(body) {
+  const value = body && typeof body === 'object' ? (body.error?.message ?? (typeof body.error === 'string' ? body.error : undefined) ?? body.message ?? body.base_resp?.status_msg ?? body.msg) : undefined;
+  return typeof value === 'string' && value.trim() ? value.replace(/\s+/g, ' ').trim().slice(0, 300) : undefined;
+}
+
 export class HttpExecutor {
   constructor({ fetchImpl = globalThis.fetch, sdk } = {}) {
     this.fetchImpl = fetchImpl;
@@ -42,6 +48,7 @@ export class HttpExecutor {
     if (!response.ok) {
       const error = new Error('OneThingAI 上游请求失败');
       error.code = 'UPSTREAM_ERROR'; error.status = response.status; error.details = developerMode ? debug : undefined;
+      error.upstreamMessage = upstreamReason(parsed);
       throw error;
     }
     let result;

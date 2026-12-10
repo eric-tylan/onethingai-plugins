@@ -16,7 +16,7 @@
   "interface": {
     "displayName": "OneThingAI 多媒体生成",
     "shortDescription": "使用 OneThingAI 生成和编辑图像、生成视频",
-    "longDescription": "集成 OIM25FE、GIM3P4K 和 Seedream 5.5（豆包），支持文本生成、图像编辑、参考图生成、透明背景、图层拆分及 OCR。",
+    "longDescription": "集成 OIM、Gemini、Seedream 图片模型和 Seedance、MiniMax、通义万相视频模型：文字生成图片、修改图片、参考图、透明背景、图层拆分、文字识别，以及文字或图片生成视频。插件在本机运行，可在 Codex 和 ChatGPT 桌面应用的 Work 模式（本机对话）中使用。",
     "developerName": "Personal",
     "category": "Productivity",
     "capabilities": [

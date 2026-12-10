@@ -2,7 +2,7 @@
 
 **当前版本：0.9.5**
 
-用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、Claude、DeepSeek Harness（dsh）和 WorkBuddy，各个应用共用同一份配置和 API Key。
+用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
 ## 支持的模型
 
@@ -38,6 +38,12 @@ Seedance 系列都支持文字、首尾帧、参考图片/视频/音频生成视
 codex plugin marketplace add eric-tylan/onethingai-plugins --ref main
 codex plugin add onethingai-image-generation@personal-onethingai
 ```
+
+**ChatGPT 桌面应用**：和 Codex 用同一个插件。先用上面的终端命令添加插件市场（`codex plugin marketplace add ...`），然后完全退出 ChatGPT 再打开，在 **插件** 里选择 **Personal OneThingAI**，安装 **OneThingAI 多媒体生成**。
+
+使用时要**切到 Work 模式，在本机运行的对话里**用：在输入框输入 `@`，选 **OneThingAI 多媒体生成**，再说要做什么。
+
+> 插件需要在你的电脑上运行（本机 MCP 服务器），ChatGPT 的 **Chat 模式、网页版、手机版和云端 Work 对话都在云端运行，用不了本插件**，在那里 @ 插件也找不到它的技能和工具。这是 ChatGPT 的限制，插件本身改不了。
 
 **Claude**（桌面应用或 Claude Code）：添加插件市场 `eric-tylan/onethingai-plugins`，安装 **onethingai-media**。Claude Code 里运行：
 
@@ -96,7 +102,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 ## 修改设置
 
-直接在对话里说，例如"把默认模型改成 GIM3P4K""永久保存我生成的图片""开启开发者模式"。在 Codex 里请在前面加上 **@OneThingAI 多媒体生成**。
+直接在对话里说，例如"把默认模型改成 GIM3P4K""永久保存我生成的图片""开启开发者模式"。在 Codex 和 ChatGPT（Work 模式）里请在前面加上 **@OneThingAI 多媒体生成**。
 
 也可以说**我想配置设置**，插件会打开配置文件。改完保存即可，不用重启。
 
@@ -129,6 +135,8 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 ## 常见问题
 
 **没有反应或提示没有工具**：完全退出应用再打开，新建对话；再确认装了 Node.js 20 以上。
+
+**ChatGPT 里 @ 了插件却找不到技能和工具**：确认是在桌面应用的 **Work 模式、本机运行**的对话里。Chat 模式、网页版和云端对话用不了本插件。
 
 **画图时没用 OneThingAI**：确认 `preferForAllImages` 为 `true`（0.9.5 之前生成的配置文件里是 `false`，要手动改），并重新上传技能；仍不行就在话里提到 OneThingAI。
 

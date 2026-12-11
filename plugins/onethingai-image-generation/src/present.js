@@ -8,11 +8,15 @@ import { pathToFileURL } from 'node:url';
 
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
-// Image bytes go into the tool result only up to this size. Bigger images (4K PNGs run to 10–25 MB)
-// make the result too large: hosts drop the connection ("MCP connection closed") or the model refuses
-// the image (many accept at most 5 MB). They are shown from the saved file instead, in every host.
+// Results carry the saved file's address, not the image bytes: bytes cost tokens, many models cannot
+// read images, and big results make hosts drop the connection ("MCP connection closed"). Bytes are
+// added only where the user would otherwise not see the image (Claude apps) or when imagesToAI is on,
+// never in WorkBuddy / CodeBuddy, and never above 3.5 MB (many models take at most 5 MB of base64).
 export const MAX_INLINE_IMAGE_BYTES = 3.5 * 1024 * 1024;
-export function inlineImageAllowed(bytes) { return !hostShowsLocalFiles() && bytes.length <= MAX_INLINE_IMAGE_BYTES; }
+export function hostNeedsImageData() { return /claude/i.test(hostClient); }
+export function inlineImageAllowed(bytes, imagesToAI = false) {
+  return !hostShowsLocalFiles() && (imagesToAI || hostNeedsImageData()) && bytes.length <= MAX_INLINE_IMAGE_BYTES;
+}
 const IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 
@@ -62,7 +66,7 @@ export async function cleanTempFolder(folder, now = Date.now(), retentionMs = TE
   return removed;
 }
 
-export async function presentImageResult(output, { showImages = true, developerMode = false, saveToFolder = false, saveFolder, tempFolder, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+export async function presentImageResult(output, { showImages = true, imagesToAI = false, developerMode = false, saveToFolder = false, saveFolder, tempFolder, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
   const images = Array.isArray(output?.result?.images) ? output.result.images : [];
   const stamp = timestamp(now);
   const saved = [];
@@ -81,7 +85,7 @@ export async function presentImageResult(output, { showImages = true, developerM
         await writeFile(path, loaded.bytes);
         saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(path)})` });
       } catch { /* not saved: the URL below is still given */ }
-      if (showImages && inlineImageAllowed(loaded.bytes)) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
+      if (showImages && inlineImageAllowed(loaded.bytes, imagesToAI)) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
   const fullLog = output.debug ? formatDevLog(output.debug) : undefined;
@@ -91,7 +95,7 @@ export async function presentImageResult(output, { showImages = true, developerM
 
   const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
-  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0 });
+  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0, aiSeesImages: blocks.length > 0 });
   const summary = {
     model: output.model,
     operation: output.operation,
@@ -112,13 +116,14 @@ export async function presentImageResult(output, { showImages = true, developerM
   return content;
 }
 
-function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false }) {
+function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false, aiSeesImages = true }) {
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (markdown.length) {
     lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具结果里的图片用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
     if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
+  if (imageCount && !aiSeesImages) lines.push('- 本结果只有图片地址，你看不到图片内容：不要描述或评价图里画了什么；用户想让你检查图片时，请他把图片发给你，或在配置中开启 imagesToAI。');
   if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
   if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
@@ -272,7 +277,7 @@ function formatBody(body) {
 const MAX_VIDEO_BYTES = 500 * 1024 * 1024;
 
 /** Video results: finished videos are downloaded and linked (Codex cannot play them inline); running tasks get follow-up instructions. */
-export async function presentVideoResult(output, { saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+export async function presentVideoResult(output, { imagesToAI = false, saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
   const task = output.task;
   const folder = mediaFolder({ saveToFolder, saveFolder, tempFolder });
   if (!folder.permanent) await cleanTempFolder(folder.path, now.getTime());
@@ -294,7 +299,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
-        if (inlineImageAllowed(frame.bytes)) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
+        if (inlineImageAllowed(frame.bytes, imagesToAI)) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
         lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
       }
     }

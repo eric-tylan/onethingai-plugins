@@ -114,6 +114,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 | `enabledVideoModels` | 全部 | 允许使用的视频模型，`[]` 表示关闭视频 |
 | `videoWaitSeconds` | `240` | 视频最多等待的秒数（0–280） |
 | `showImages` | `true` | 在对话中显示图片 |
+| `imagesToAI` | `false` | 是否把图片也发给 AI 看（小于 3.5 MB；模型需支持看图）。默认只给图片地址，省 token、不会因结果过大出错。Claude 系列软件始终发送 |
 | `saveToFolder` | `false` | 永久保存图片和视频 |
 | `saveFolder` / `tempFolder` | 见上表 | 永久保存 / 临时存放的文件夹 |
 | `preferForAllImages` | `true` | 所有图片和视频请求都只用本插件 |
@@ -152,7 +153,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
-| 0.9.9 | 大图（如 GIM3P4K 的 4K 图，超过约 3.5 MB）不再把图片数据放进工具结果，改为按保存的文件显示，修复 DeepSeek Harness 等软件中“MCP connection closed”；所有支持的软件都生效 |
+| 0.9.9 | 出图结果默认只给图片文件地址，不再附带图片数据（省 token，修复 DeepSeek Harness 等软件里大图导致的“MCP connection closed”）；新增 `imagesToAI` 设置，需要 AI 看图时再开启；Claude 系列软件仍附带图片数据（3.5 MB 以内），否则看不到图；视频尾帧同样处理 |
 | 0.9.8 | WorkBuddy / CodeBuddy 中出图结果不再附带整张图片数据（避免结果过大被丢弃），图片由软件按文件路径显示；不开开发者模式也保存完整请求与响应（24 小时），供 AI 自动纠错 |
 | 0.9.7 | 修复 MiniMax-H3 视频做好后一直显示"生成中"；MiniMax-H3 纯文字生成默认 16:9 比例；失败时直接显示上游给出的原因；不开开发者模式也附一行上游摘要；开发者日志保留 7 天；连上插件时清理过期临时文件 |
 | 0.9.6 | 支持 ChatGPT 桌面应用（Work 模式本机对话）；WorkBuddy 新对话第一句就能用插件（连接器不再延迟加载）；Mac 版 WorkBuddy 启动脚本 |

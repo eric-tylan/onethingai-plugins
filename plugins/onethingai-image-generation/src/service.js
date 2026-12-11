@@ -15,6 +15,7 @@ export const settingsProperties = {
   defaultModel: { type: 'string', enum: Object.values(MODEL_IDS), description: '未显式指定模型时使用的默认模型。' },
   enabledModels: { type: 'array', minItems: 1, uniqueItems: true, items: { type: 'string', enum: Object.values(MODEL_IDS) } },
   showImages: { type: 'boolean', description: '是否把生成的图片直接显示在桌面应用中。默认 true。' },
+  imagesToAI: { type: 'boolean', description: '是否把小于 3.5 MB 的图片也发给 AI 看（默认 false，只给文件地址）。Claude 系列软件始终发送。' },
   saveToFolder: { type: 'boolean', description: '是否把图片永久保存到 saveFolder。默认 false（只临时存放用于显示，24 小时后自动删除）。' },
   developerMode: { type: 'boolean', description: '是否在每次调用后打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。默认 false。' },
   preferForAllImages: { type: 'boolean', description: '是否所有图片和视频请求都只用 OneThingAI（默认 true）。改成 false 后只在用户提到 OneThingAI 时使用。' },
@@ -97,7 +98,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     if (configError) return `配置文件需要修正：${configError} 请用文本编辑器打开 ${path} 改正后保存。`;
     if (authConfigured) return [
       opened ? `已在文本编辑器中打开配置文件：${path}` : `配置文件位置：${path}（可用记事本或 TextEdit 打开）`,
-      '所有设置都在这个文件里（默认模型、可选模型、showImages、saveToFolder、saveFolder、tempFolder、developerMode、接口地址等），每项含义见文件开头的 _说明。改完保存即可，下次使用自动生效，无需重启。',
+      '所有设置都在这个文件里（默认模型、可选模型、showImages、imagesToAI、saveToFolder、saveFolder、tempFolder、developerMode、接口地址等），每项含义见文件开头的 _说明。改完保存即可，下次使用自动生效，无需重启。',
       '也可以直接在对话里说要改什么（例如“开启开发者模式”“永久保存图片”），我来替你改。',
     ].join('\n');
     return [
@@ -278,11 +279,11 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       try {
         if (name === 'onethingai_video' || name === 'onethingai_video_status') {
           const { config, output } = name === 'onethingai_video' ? await runVideo(args) : await runVideoStatus(args);
-          return await presentVideoResult(output, { saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, developerMode: config.developerMode, logDirectory: join(settings.directory, 'logs'), fetchImpl });
+          return await presentVideoResult(output, { imagesToAI: config.imagesToAI, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, developerMode: config.developerMode, logDirectory: join(settings.directory, 'logs'), fetchImpl });
         }
         if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
         const { config, output } = await runImage(args);
-        return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
+        return await presentImageResult(output, { showImages: config.showImages, imagesToAI: config.imagesToAI, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
       } catch (error) {
         const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });
         failure.content = await presentError(error, { logDirectory: join(settings.directory, 'logs'), developerMode: Boolean((await settings.read().catch(() => ({}))).developerMode) });

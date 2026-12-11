@@ -45,6 +45,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   enabledVideoModels: Object.freeze(Object.values(VIDEO_MODEL_IDS)),
   videoWaitSeconds: 240,
   showImages: true,
+  imagesToAI: false,
   saveToFolder: false,
   saveFolder: '',
   tempFolder: '',
@@ -78,7 +79,7 @@ export function validateConfig(input = {}) {
   if (config.enabledVideoModels.length && !config.enabledVideoModels.includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel（${config.defaultVideoModel}）必须是 enabledVideoModels 中的一个`);
   const wait = config.videoWaitSeconds;
   if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error('videoWaitSeconds 必须是 0 到 280 之间的整数（秒）');
-  for (const key of ['showImages', 'saveToFolder', 'developerMode', 'preferForAllImages']) {
+  for (const key of ['showImages', 'imagesToAI', 'saveToFolder', 'developerMode', 'preferForAllImages']) {
     if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }
   for (const key of ['saveFolder', 'tempFolder']) {
@@ -128,6 +129,7 @@ export const CONFIG_SCHEMA = Object.freeze({
     { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },
     { key: 'enabledModels', label: '可选模型', type: 'checkbox-group' },
     { key: 'showImages', label: '直接显示图片', type: 'boolean', description: '默认开启。生成的图片作为图片内容返回，在桌面应用中直接显示。' },
+    { key: 'imagesToAI', label: '把图片发给 AI 看', type: 'boolean', description: '默认关闭：结果只给图片文件地址，省 token、不会因结果过大出错。开启后小于 3.5 MB 的图片也发给 AI，便于它看图检查；模型需支持看图。Claude 系列软件始终发送（否则看不到图）。' },
     { key: 'saveToFolder', label: '永久保存到文件夹', type: 'boolean', description: '默认关闭。开启后图片（以后也包括视频）永久保存到 saveFolder；关闭时只临时存放在 tempFolder 用于显示，24 小时后自动删除。' },
     { key: 'saveFolder', label: '保存文件夹', type: 'string', description: '按系统有默认值（macOS/Windows/Linux 不同）。' },
     { key: 'tempFolder', label: '临时文件夹', type: 'string', description: '按系统有默认值；插件只清理自己生成的文件。' },

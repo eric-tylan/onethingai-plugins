@@ -10,7 +10,7 @@ export const CONFIG_FILE = 'config.json';
 const LEGACY_SETTINGS_FILE = 'settings.json';
 const LEGACY_KEY_FILE = 'api-key';
 const POSIX = process.platform !== 'win32';
-const SETTING_KEYS = ['showImages', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode', 'enabledVideoModels', 'videoWaitSeconds', 'defaultVideoModel', 'knownModels'];
+const SETTING_KEYS = ['showImages', 'imagesToAI', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode', 'enabledVideoModels', 'videoWaitSeconds', 'defaultVideoModel', 'knownModels'];
 // True when an older file lacks fields or endpoints this version adds.
 const needsUpgrade = (raw) => SETTING_KEYS.some(key => !(key in raw)) || (Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some(id => !raw.knownModels.includes(id))) || (raw.endpoints && typeof raw.endpoints === 'object' && Object.keys(DEFAULT_ENDPOINTS).some(key => !(key in raw.endpoints)));
 
@@ -20,6 +20,7 @@ const CONFIG_NOTES = Object.freeze([
   'defaultModel：没有指定模型时使用的模型，必须是 enabledModels 中的一个。',
   'enabledModels：允许使用的模型。可选值见 availableModels（availableModels 仅供参考，修改它不起作用）。',
   'showImages：默认 true，生成的图片直接显示在对话中；改成 false 则只给图片链接。',
+  'imagesToAI：默认 false，结果只给图片文件地址（省 token，也不会因结果过大出错）。改成 true 后，小于 3.5 MB 的图片也发给 AI，让它能看图检查（模型需支持看图）。Claude 系列软件不受此项影响，始终发送。',
   'saveToFolder：默认 false。改成 true 后，图片和视频永久保存到 saveFolder；为 false 时只临时放在 tempFolder，24 小时后自动删除。',
   'defaultVideoModel：生成视频时默认使用的模型，必须是 enabledVideoModels 中的一个。',
   'enabledVideoModels：允许使用的视频模型，可选值见 availableVideoModels；改成 [] 表示关闭视频生成。',
@@ -121,8 +122,8 @@ export class SettingsStore {
 
   update(patch) {
     return this.#serial(async () => {
-      const allowed = ['defaultModel', 'enabledModels', 'showImages', 'saveToFolder', 'developerMode', 'preferForAllImages'];
-      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、图片显示、永久保存开关、Dev Mode 和默认图片工具偏好。文件夹路径请在配置文件中修改。');
+      const allowed = ['defaultModel', 'enabledModels', 'showImages', 'imagesToAI', 'saveToFolder', 'developerMode', 'preferForAllImages'];
+      if (!patch || typeof patch !== 'object' || Array.isArray(patch) || Object.keys(patch).some(key => !allowed.includes(key))) throw new Error('设置只接受默认模型、启用模型、图片显示、图片发给 AI、永久保存开关、Dev Mode 和默认图片工具偏好。文件夹路径请在配置文件中修改。');
       const raw = await this.readRaw();
       const config = validateConfig({ ...await this.read(), ...patch });
       await this.#write(config, typeof raw?.apiKey === 'string' ? raw.apiKey : '');
@@ -163,6 +164,7 @@ export class SettingsStore {
       availableVideoModels: VIDEO_MODEL_SUMMARIES,
       videoWaitSeconds: config.videoWaitSeconds,
       showImages: config.showImages,
+      imagesToAI: config.imagesToAI,
       saveToFolder: config.saveToFolder,
       saveFolder: config.saveFolder || folders.saveFolder,
       tempFolder: config.tempFolder || folders.tempFolder,

@@ -27,8 +27,23 @@ function file(bytes, type = 'image/png') {
   return { ok: true, status: 200, url: 'https://cdn.example.com/a.png', headers: new Headers({ 'content-type': type }), arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length) };
 }
 
-test('images are shown inline by default, from URLs and base64, without the key reaching the CDN', async t => {
+test('by default results carry only file addresses; imagesToAI adds small images, never large ones', async t => {
   const settings = await setup(t);
+  const big = Buffer.concat([PNG, Buffer.alloc(4 * 1024 * 1024)]);
+  const fetchImpl = async () => api({ data: [{ b64_json: PNG.toString('base64') }, { b64_json: big.toString('base64') }] });
+  const service = createService({ settings, fetchImpl });
+  let content = await service.respond('onethingai_image', { prompt: 'cat' });
+  assert.equal(content.some(block => block.type === 'image'), false);
+  assert.match(content[0].text, /!\[OneThingAI 图片 1\]\(file:/);
+  assert.match(content[0].text, /你看不到图片内容/);
+  await settings.update({ imagesToAI: true });
+  content = await service.respond('onethingai_image', { prompt: 'cat' });
+  assert.equal(content.filter(block => block.type === 'image').length, 1);
+});
+
+test('with imagesToAI, images come from URLs and base64, without the key reaching the CDN', async t => {
+  const settings = await setup(t);
+  await settings.update({ imagesToAI: true });
   const calls = [];
   const fetchImpl = async (url, init) => {
     calls.push({ url, auth: init?.headers?.Authorization });

@@ -17433,6 +17433,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     enabledVideoModels: Object.freeze(Object.values(VIDEO_MODEL_IDS)),
     videoWaitSeconds: 240,
     showImages: true,
+    imagesToAI: false,
     saveToFolder: false,
     saveFolder: "",
     tempFolder: "",
@@ -17463,7 +17464,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (config.enabledVideoModels.length && !config.enabledVideoModels.includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel\uFF08${config.defaultVideoModel}\uFF09\u5FC5\u987B\u662F enabledVideoModels \u4E2D\u7684\u4E00\u4E2A`);
     const wait = config.videoWaitSeconds;
     if (typeof wait !== "number" || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error("videoWaitSeconds \u5FC5\u987B\u662F 0 \u5230 280 \u4E4B\u95F4\u7684\u6574\u6570\uFF08\u79D2\uFF09");
-    for (const key of ["showImages", "saveToFolder", "developerMode", "preferForAllImages"]) {
+    for (const key of ["showImages", "imagesToAI", "saveToFolder", "developerMode", "preferForAllImages"]) {
       if (typeof config[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
     }
     for (const key of ["saveFolder", "tempFolder"]) {
@@ -17512,6 +17513,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
       { key: "enabledModels", label: "\u53EF\u9009\u6A21\u578B", type: "checkbox-group" },
       { key: "showImages", label: "\u76F4\u63A5\u663E\u793A\u56FE\u7247", type: "boolean", description: "\u9ED8\u8BA4\u5F00\u542F\u3002\u751F\u6210\u7684\u56FE\u7247\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u5728\u684C\u9762\u5E94\u7528\u4E2D\u76F4\u63A5\u663E\u793A\u3002" },
+      { key: "imagesToAI", label: "\u628A\u56FE\u7247\u53D1\u7ED9 AI \u770B", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\uFF1A\u7ED3\u679C\u53EA\u7ED9\u56FE\u7247\u6587\u4EF6\u5730\u5740\uFF0C\u7701 token\u3001\u4E0D\u4F1A\u56E0\u7ED3\u679C\u8FC7\u5927\u51FA\u9519\u3002\u5F00\u542F\u540E\u5C0F\u4E8E 3.5 MB \u7684\u56FE\u7247\u4E5F\u53D1\u7ED9 AI\uFF0C\u4FBF\u4E8E\u5B83\u770B\u56FE\u68C0\u67E5\uFF1B\u6A21\u578B\u9700\u652F\u6301\u770B\u56FE\u3002Claude \u7CFB\u5217\u8F6F\u4EF6\u59CB\u7EC8\u53D1\u9001\uFF08\u5426\u5219\u770B\u4E0D\u5230\u56FE\uFF09\u3002" },
       { key: "saveToFolder", label: "\u6C38\u4E45\u4FDD\u5B58\u5230\u6587\u4EF6\u5939", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\u3002\u5F00\u542F\u540E\u56FE\u7247\uFF08\u4EE5\u540E\u4E5F\u5305\u62EC\u89C6\u9891\uFF09\u6C38\u4E45\u4FDD\u5B58\u5230 saveFolder\uFF1B\u5173\u95ED\u65F6\u53EA\u4E34\u65F6\u5B58\u653E\u5728 tempFolder \u7528\u4E8E\u663E\u793A\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\u3002" },
       { key: "saveFolder", label: "\u4FDD\u5B58\u6587\u4EF6\u5939", type: "string", description: "\u6309\u7CFB\u7EDF\u6709\u9ED8\u8BA4\u503C\uFF08macOS/Windows/Linux \u4E0D\u540C\uFF09\u3002" },
       { key: "tempFolder", label: "\u4E34\u65F6\u6587\u4EF6\u5939", type: "string", description: "\u6309\u7CFB\u7EDF\u6709\u9ED8\u8BA4\u503C\uFF1B\u63D2\u4EF6\u53EA\u6E05\u7406\u81EA\u5DF1\u751F\u6210\u7684\u6587\u4EF6\u3002" },
@@ -18043,7 +18045,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var LEGACY_SETTINGS_FILE = "settings.json";
   var LEGACY_KEY_FILE = "api-key";
   var POSIX = process.platform !== "win32";
-  var SETTING_KEYS = ["showImages", "saveToFolder", "saveFolder", "tempFolder", "developerMode", "enabledVideoModels", "videoWaitSeconds", "defaultVideoModel", "knownModels"];
+  var SETTING_KEYS = ["showImages", "imagesToAI", "saveToFolder", "saveFolder", "tempFolder", "developerMode", "enabledVideoModels", "videoWaitSeconds", "defaultVideoModel", "knownModels"];
   var needsUpgrade = (raw) => SETTING_KEYS.some((key) => !(key in raw)) || Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some((id) => !raw.knownModels.includes(id)) || raw.endpoints && typeof raw.endpoints === "object" && Object.keys(DEFAULT_ENDPOINTS).some((key) => !(key in raw.endpoints));
   var CONFIG_NOTES = Object.freeze([
     "\u8FD9\u662F OneThingAI \u56FE\u50CF\u63D2\u4EF6\u7684\u914D\u7F6E\u6587\u4EF6\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u65F6\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
@@ -18051,6 +18053,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     "defaultModel\uFF1A\u6CA1\u6709\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A\u3002",
     "enabledModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u6A21\u578B\u3002\u53EF\u9009\u503C\u89C1 availableModels\uFF08availableModels \u4EC5\u4F9B\u53C2\u8003\uFF0C\u4FEE\u6539\u5B83\u4E0D\u8D77\u4F5C\u7528\uFF09\u3002",
     "showImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u663E\u793A\u5728\u5BF9\u8BDD\u4E2D\uFF1B\u6539\u6210 false \u5219\u53EA\u7ED9\u56FE\u7247\u94FE\u63A5\u3002",
+    "imagesToAI\uFF1A\u9ED8\u8BA4 false\uFF0C\u7ED3\u679C\u53EA\u7ED9\u56FE\u7247\u6587\u4EF6\u5730\u5740\uFF08\u7701 token\uFF0C\u4E5F\u4E0D\u4F1A\u56E0\u7ED3\u679C\u8FC7\u5927\u51FA\u9519\uFF09\u3002\u6539\u6210 true \u540E\uFF0C\u5C0F\u4E8E 3.5 MB \u7684\u56FE\u7247\u4E5F\u53D1\u7ED9 AI\uFF0C\u8BA9\u5B83\u80FD\u770B\u56FE\u68C0\u67E5\uFF08\u6A21\u578B\u9700\u652F\u6301\u770B\u56FE\uFF09\u3002Claude \u7CFB\u5217\u8F6F\u4EF6\u4E0D\u53D7\u6B64\u9879\u5F71\u54CD\uFF0C\u59CB\u7EC8\u53D1\u9001\u3002",
     "saveToFolder\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true \u540E\uFF0C\u56FE\u7247\u548C\u89C6\u9891\u6C38\u4E45\u4FDD\u5B58\u5230 saveFolder\uFF1B\u4E3A false \u65F6\u53EA\u4E34\u65F6\u653E\u5728 tempFolder\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\u3002",
     "defaultVideoModel\uFF1A\u751F\u6210\u89C6\u9891\u65F6\u9ED8\u8BA4\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledVideoModels \u4E2D\u7684\u4E00\u4E2A\u3002",
     "enabledVideoModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF0C\u53EF\u9009\u503C\u89C1 availableVideoModels\uFF1B\u6539\u6210 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\u751F\u6210\u3002",
@@ -18161,8 +18164,8 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     }
     update(patch) {
       return this.#serial(async () => {
-        const allowed = ["defaultModel", "enabledModels", "showImages", "saveToFolder", "developerMode", "preferForAllImages"];
-        if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001\u56FE\u7247\u663E\u793A\u3001\u6C38\u4E45\u4FDD\u5B58\u5F00\u5173\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002\u6587\u4EF6\u5939\u8DEF\u5F84\u8BF7\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u4FEE\u6539\u3002");
+        const allowed = ["defaultModel", "enabledModels", "showImages", "imagesToAI", "saveToFolder", "developerMode", "preferForAllImages"];
+        if (!patch || typeof patch !== "object" || Array.isArray(patch) || Object.keys(patch).some((key) => !allowed.includes(key))) throw new Error("\u8BBE\u7F6E\u53EA\u63A5\u53D7\u9ED8\u8BA4\u6A21\u578B\u3001\u542F\u7528\u6A21\u578B\u3001\u56FE\u7247\u663E\u793A\u3001\u56FE\u7247\u53D1\u7ED9 AI\u3001\u6C38\u4E45\u4FDD\u5B58\u5F00\u5173\u3001Dev Mode \u548C\u9ED8\u8BA4\u56FE\u7247\u5DE5\u5177\u504F\u597D\u3002\u6587\u4EF6\u5939\u8DEF\u5F84\u8BF7\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u4FEE\u6539\u3002");
         const raw = await this.readRaw();
         const config = validateConfig({ ...await this.read(), ...patch });
         await this.#write(config, typeof raw?.apiKey === "string" ? raw.apiKey : "");
@@ -18202,6 +18205,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         availableVideoModels: VIDEO_MODEL_SUMMARIES,
         videoWaitSeconds: config.videoWaitSeconds,
         showImages: config.showImages,
+        imagesToAI: config.imagesToAI,
         saveToFolder: config.saveToFolder,
         saveFolder: config.saveFolder || folders.saveFolder,
         tempFolder: config.tempFolder || folders.tempFolder,
@@ -18345,8 +18349,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var MAX_IMAGES = 8;
   var MAX_IMAGE_BYTES = 20 * 1024 * 1024;
   var MAX_INLINE_IMAGE_BYTES = 3.5 * 1024 * 1024;
-  function inlineImageAllowed(bytes) {
-    return !hostShowsLocalFiles() && bytes.length <= MAX_INLINE_IMAGE_BYTES;
+  function hostNeedsImageData() {
+    return /claude/i.test(hostClient);
+  }
+  function inlineImageAllowed(bytes, imagesToAI = false) {
+    return !hostShowsLocalFiles() && (imagesToAI || hostNeedsImageData()) && bytes.length <= MAX_INLINE_IMAGE_BYTES;
   }
   var IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
   var DATA_URL2 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
@@ -18378,7 +18385,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     }
     return removed;
   }
-  async function presentImageResult(output, { showImages = true, developerMode = false, saveToFolder = false, saveFolder, tempFolder, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
+  async function presentImageResult(output, { showImages = true, imagesToAI = false, developerMode = false, saveToFolder = false, saveFolder, tempFolder, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
     const images = Array.isArray(output?.result?.images) ? output.result.images : [];
     const stamp = timestamp(now);
     const saved = [];
@@ -18397,7 +18404,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
           saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI \u56FE\u7247 ${index + 1}](${localMediaLink(path)})` });
         } catch {
         }
-        if (showImages && inlineImageAllowed(loaded.bytes)) blocks.push({ type: "image", data: loaded.bytes.toString("base64"), mimeType: loaded.mimeType });
+        if (showImages && inlineImageAllowed(loaded.bytes, imagesToAI)) blocks.push({ type: "image", data: loaded.bytes.toString("base64"), mimeType: loaded.mimeType });
       }
     }
     const fullLog = output.debug ? formatDevLog(output.debug) : void 0;
@@ -18405,7 +18412,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     const devLog = developerMode ? fullLog : void 0;
     const devLogFile = developerMode ? logFile : void 0;
     const markdown = !showImages ? [] : images.map((image, index) => saved.find((item) => item.index === index)?.markdown ?? (typeof image.url === "string" && /^https:\/\//i.test(image.url) ? `![OneThingAI \u56FE\u7247 ${index + 1}](${image.url})` : void 0)).filter(Boolean);
-    const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? void 0 : logFile, permanentFiles: saved.filter((item) => item.permanent).map((item) => item.path), tempNote: !folder.permanent && saved.length > 0 });
+    const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? void 0 : logFile, permanentFiles: saved.filter((item) => item.permanent).map((item) => item.path), tempNote: !folder.permanent && saved.length > 0, aiSeesImages: blocks.length > 0 });
     const summary = {
       model: output.model,
       operation: output.operation,
@@ -18428,13 +18435,14 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (devLog) content.push({ type: "text", text: devLog });
     return content;
   }
-  function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false }) {
+  function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false, aiSeesImages = true }) {
     const lines = ["\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011"];
     if (!imageCount) lines.push("- \u63A5\u53E3\u6CA1\u6709\u8FD4\u56DE\u56FE\u7247\uFF0C\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002");
     else if (markdown.length) {
       lines.push(`- \u7528\u6237\u53EA\u6709\u5728\u4F60\u7684\u56DE\u590D\u91CC\u770B\u5230\u4E0B\u9762\u7684 Markdown \u624D\u80FD\u770B\u5230\u56FE\u7247\uFF08\u5DE5\u5177\u7ED3\u679C\u91CC\u7684\u56FE\u7247\u7528\u6237\u770B\u4E0D\u5230\uFF09\u3002\u628A\u4E0B\u9762\u6BCF\u4E00\u884C\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF0C\u5355\u72EC\u6210\u884C\uFF0C\u4E0D\u8981\u6539\u5199\u8DEF\u5F84\uFF1A`, ...markdown);
       if (markdown.length < imageCount) lines.push("- \u90E8\u5206\u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\u6216\u663E\u793A\uFF0C\u8BF7\u8BF4\u660E\u5E76\u9644\u4E0A\u7ED3\u679C\u4E2D\u7684 url\u3002");
     } else lines.push(showImages ? "- \u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\uFF0C\u4E5F\u6CA1\u6709\u53EF\u7528\u94FE\u63A5\uFF0C\u8BF7\u5982\u5B9E\u8BF4\u660E\u3002" : "- showImages \u5DF2\u5173\u95ED\uFF1A\u53EA\u628A\u7ED3\u679C\u4E2D\u7684 url \u544A\u8BC9\u7528\u6237\u3002");
+    if (imageCount && !aiSeesImages) lines.push("- \u672C\u7ED3\u679C\u53EA\u6709\u56FE\u7247\u5730\u5740\uFF0C\u4F60\u770B\u4E0D\u5230\u56FE\u7247\u5185\u5BB9\uFF1A\u4E0D\u8981\u63CF\u8FF0\u6216\u8BC4\u4EF7\u56FE\u91CC\u753B\u4E86\u4EC0\u4E48\uFF1B\u7528\u6237\u60F3\u8BA9\u4F60\u68C0\u67E5\u56FE\u7247\u65F6\uFF0C\u8BF7\u4ED6\u628A\u56FE\u7247\u53D1\u7ED9\u4F60\uFF0C\u6216\u5728\u914D\u7F6E\u4E2D\u5F00\u542F imagesToAI\u3002");
     if (permanentFiles.length) lines.push(`- \u56FE\u7247\u5DF2\u6C38\u4E45\u4FDD\u5B58\uFF08saveToFolder \u5DF2\u5F00\u542F\uFF09\uFF0C\u544A\u8BC9\u7528\u6237\u4FDD\u5B58\u4F4D\u7F6E\uFF1A${permanentFiles.join("\u3001")}`);
     if (tempNote) lines.push("- \u56FE\u7247\u53EA\u4E34\u65F6\u4FDD\u5B58\u7528\u4E8E\u663E\u793A\uFF08saveToFolder \u4E3A false\uFF09\uFF0C\u8D85\u8FC7 24 \u5C0F\u65F6\u540E\uFF0C\u4E0B\u6B21\u4F7F\u7528\u63D2\u4EF6\u65F6\u81EA\u52A8\u5220\u9664\uFF1B\u7528\u6237\u60F3\u4FDD\u7559\u65F6\u53EF\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u628A saveToFolder \u6539\u4E3A true\u3002\u53EA\u5728\u7528\u6237\u95EE\u5230\u4FDD\u5B58\u65F6\u8BF4\u660E\uFF0C\u4E0D\u5FC5\u6BCF\u6B21\u63D0\u53CA\u3002");
     if (devLog) lines.push("- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u56DE\u590D\u672B\u5C3E\uFF0C\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u201COneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94\u201D\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (devLogFile ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(devLogFile).href}` : ""));
@@ -18577,7 +18585,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     return JSON.stringify(body, null, 2).split("\n").map((line) => `  ${line}`).join("\n");
   }
   var MAX_VIDEO_BYTES = 500 * 1024 * 1024;
-  async function presentVideoResult(output, { saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
+  async function presentVideoResult(output, { imagesToAI = false, saveToFolder = false, saveFolder, tempFolder, developerMode = false, logDirectory, fetchImpl = globalThis.fetch, now = /* @__PURE__ */ new Date() } = {}) {
     const task = output.task;
     const folder = mediaFolder({ saveToFolder, saveFolder, tempFolder });
     if (!folder.permanent) await cleanTempFolder(folder.path, now.getTime());
@@ -18599,7 +18607,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, "image");
         summary.lastFrameUrl = task.lastFrameUrl;
         if (frame) {
-          if (inlineImageAllowed(frame.bytes)) blocks.push({ type: "image", data: frame.bytes.toString("base64"), mimeType: frame.mimeType });
+          if (inlineImageAllowed(frame.bytes, imagesToAI)) blocks.push({ type: "image", data: frame.bytes.toString("base64"), mimeType: frame.mimeType });
           lines.push("- \u5C3E\u5E27\u56FE\u7247\uFF1A\u628A\u8FD9\u884C\u4E5F\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF1A", `![\u89C6\u9891\u5C3E\u5E27](${localMediaLink(frame.path)})`);
         }
       }
@@ -18767,6 +18775,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   var settingsProperties = {
     defaultModel: { type: "string", enum: Object.values(MODEL_IDS), description: "\u672A\u663E\u5F0F\u6307\u5B9A\u6A21\u578B\u65F6\u4F7F\u7528\u7684\u9ED8\u8BA4\u6A21\u578B\u3002" },
     enabledModels: { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", enum: Object.values(MODEL_IDS) } },
+    imagesToAI: { type: "boolean", description: "\u662F\u5426\u628A\u5C0F\u4E8E 3.5 MB \u7684\u56FE\u7247\u4E5F\u53D1\u7ED9 AI \u770B\uFF08\u9ED8\u8BA4 false\uFF0C\u53EA\u7ED9\u6587\u4EF6\u5730\u5740\uFF09\u3002Claude \u7CFB\u5217\u8F6F\u4EF6\u59CB\u7EC8\u53D1\u9001\u3002" },
     showImages: { type: "boolean", description: "\u662F\u5426\u628A\u751F\u6210\u7684\u56FE\u7247\u76F4\u63A5\u663E\u793A\u5728\u684C\u9762\u5E94\u7528\u4E2D\u3002\u9ED8\u8BA4 true\u3002" },
     saveToFolder: { type: "boolean", description: "\u662F\u5426\u628A\u56FE\u7247\u6C38\u4E45\u4FDD\u5B58\u5230 saveFolder\u3002\u9ED8\u8BA4 false\uFF08\u53EA\u4E34\u65F6\u5B58\u653E\u7528\u4E8E\u663E\u793A\uFF0C24 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\uFF09\u3002" },
     developerMode: { type: "boolean", description: "\u662F\u5426\u5728\u6BCF\u6B21\u8C03\u7528\u540E\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002\u9ED8\u8BA4 false\u3002" },
@@ -18862,7 +18871,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       if (configError) return `\u914D\u7F6E\u6587\u4EF6\u9700\u8981\u4FEE\u6B63\uFF1A${configError} \u8BF7\u7528\u6587\u672C\u7F16\u8F91\u5668\u6253\u5F00 ${path} \u6539\u6B63\u540E\u4FDD\u5B58\u3002`;
       if (authConfigured) return [
         opened ? `\u5DF2\u5728\u6587\u672C\u7F16\u8F91\u5668\u4E2D\u6253\u5F00\u914D\u7F6E\u6587\u4EF6\uFF1A${path}` : `\u914D\u7F6E\u6587\u4EF6\u4F4D\u7F6E\uFF1A${path}\uFF08\u53EF\u7528\u8BB0\u4E8B\u672C\u6216 TextEdit \u6253\u5F00\uFF09`,
-        "\u6240\u6709\u8BBE\u7F6E\u90FD\u5728\u8FD9\u4E2A\u6587\u4EF6\u91CC\uFF08\u9ED8\u8BA4\u6A21\u578B\u3001\u53EF\u9009\u6A21\u578B\u3001showImages\u3001saveToFolder\u3001saveFolder\u3001tempFolder\u3001developerMode\u3001\u63A5\u53E3\u5730\u5740\u7B49\uFF09\uFF0C\u6BCF\u9879\u542B\u4E49\u89C1\u6587\u4EF6\u5F00\u5934\u7684 _\u8BF4\u660E\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
+        "\u6240\u6709\u8BBE\u7F6E\u90FD\u5728\u8FD9\u4E2A\u6587\u4EF6\u91CC\uFF08\u9ED8\u8BA4\u6A21\u578B\u3001\u53EF\u9009\u6A21\u578B\u3001showImages\u3001imagesToAI\u3001saveToFolder\u3001saveFolder\u3001tempFolder\u3001developerMode\u3001\u63A5\u53E3\u5730\u5740\u7B49\uFF09\uFF0C\u6BCF\u9879\u542B\u4E49\u89C1\u6587\u4EF6\u5F00\u5934\u7684 _\u8BF4\u660E\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
         "\u4E5F\u53EF\u4EE5\u76F4\u63A5\u5728\u5BF9\u8BDD\u91CC\u8BF4\u8981\u6539\u4EC0\u4E48\uFF08\u4F8B\u5982\u201C\u5F00\u542F\u5F00\u53D1\u8005\u6A21\u5F0F\u201D\u201C\u6C38\u4E45\u4FDD\u5B58\u56FE\u7247\u201D\uFF09\uFF0C\u6211\u6765\u66FF\u4F60\u6539\u3002"
       ].join("\n");
       return [
@@ -19042,11 +19051,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         try {
           if (name === "onethingai_video" || name === "onethingai_video_status") {
             const { config: config2, output: output2 } = name === "onethingai_video" ? await runVideo(args) : await runVideoStatus(args);
-            return await presentVideoResult(output2, { saveToFolder: config2.saveToFolder, saveFolder: config2.saveFolder, tempFolder: config2.tempFolder, developerMode: config2.developerMode, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
+            return await presentVideoResult(output2, { imagesToAI: config2.imagesToAI, saveToFolder: config2.saveToFolder, saveFolder: config2.saveFolder, tempFolder: config2.tempFolder, developerMode: config2.developerMode, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
           }
           if (name !== "onethingai_image") return [{ type: "text", text: JSON.stringify(await this.call(name, args)) }];
           const { config, output } = await runImage(args);
-          return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
+          return await presentImageResult(output, { showImages: config.showImages, imagesToAI: config.imagesToAI, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), fetchImpl });
         } catch (error) {
           const failure = new Error(error.message);
           Object.assign(failure, { code: error.code, status: error.status, details: error.details });

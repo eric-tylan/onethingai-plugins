@@ -114,7 +114,7 @@ test('multimodal references: images, local audio and asset:// video, plus web se
 });
 
 test('return_last_frame shows the last frame image; saveToFolder keeps the video', async t => {
-  const { service, directory } = await setup(t, { statuses: [{ ...done, content: { ...done.content, last_frame_url: 'https://cdn.example.com/last.png' } }], edits: { saveToFolder: true } });
+  const { service, directory } = await setup(t, { statuses: [{ ...done, content: { ...done.content, last_frame_url: 'https://cdn.example.com/last.png' } }], edits: { saveToFolder: true, imagesToAI: true } });
   const content = await service.respond('onethingai_video', { prompt: 'x', return_last_frame: true });
   const saved = (await readdir(join(directory, 'saved'))).sort();
   assert.deepEqual(saved.map(n => n.split('.').pop()), ['mp4', 'png']);

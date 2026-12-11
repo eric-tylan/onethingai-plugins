@@ -18029,7 +18029,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         if (!adapter) throw new Error(`\u4E0D\u652F\u6301\u7684\u6A21\u578B: ${modelId}`);
         const request2 = adapter.buildRequest(operation, input, resolveEndpoints(config));
         const apiKey = await credentials.getApiKey();
-        return http.request(request2, { apiKey, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request2.parse });
+        return http.request(request2, { apiKey, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request2.parse });
       }
     };
   }
@@ -18396,10 +18396,12 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         if (showImages && !hostShowsLocalFiles()) blocks.push({ type: "image", data: loaded.bytes.toString("base64"), mimeType: loaded.mimeType });
       }
     }
-    const devLog = developerMode && output.debug ? formatDevLog(output.debug) : void 0;
-    const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : void 0;
+    const fullLog = output.debug ? formatDevLog(output.debug) : void 0;
+    const logFile = fullLog ? await saveLog(fullLog, logDirectory, stamp, developerMode ? "devlog" : "calllog") : void 0;
+    const devLog = developerMode ? fullLog : void 0;
+    const devLogFile = developerMode ? logFile : void 0;
     const markdown = !showImages ? [] : images.map((image, index) => saved.find((item) => item.index === index)?.markdown ?? (typeof image.url === "string" && /^https:\/\//i.test(image.url) ? `![OneThingAI \u56FE\u7247 ${index + 1}](${image.url})` : void 0)).filter(Boolean);
-    const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, permanentFiles: saved.filter((item) => item.permanent).map((item) => item.path), tempNote: !folder.permanent && saved.length > 0 });
+    const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? void 0 : logFile, permanentFiles: saved.filter((item) => item.permanent).map((item) => item.path), tempNote: !folder.permanent && saved.length > 0 });
     const summary = {
       model: output.model,
       operation: output.operation,
@@ -18422,7 +18424,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (devLog) content.push({ type: "text", text: devLog });
     return content;
   }
-  function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, permanentFiles = [], tempNote = false }) {
+  function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false }) {
     const lines = ["\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011"];
     if (!imageCount) lines.push("- \u63A5\u53E3\u6CA1\u6709\u8FD4\u56DE\u56FE\u7247\uFF0C\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002");
     else if (markdown.length) {
@@ -18432,11 +18434,13 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (permanentFiles.length) lines.push(`- \u56FE\u7247\u5DF2\u6C38\u4E45\u4FDD\u5B58\uFF08saveToFolder \u5DF2\u5F00\u542F\uFF09\uFF0C\u544A\u8BC9\u7528\u6237\u4FDD\u5B58\u4F4D\u7F6E\uFF1A${permanentFiles.join("\u3001")}`);
     if (tempNote) lines.push("- \u56FE\u7247\u53EA\u4E34\u65F6\u4FDD\u5B58\u7528\u4E8E\u663E\u793A\uFF08saveToFolder \u4E3A false\uFF09\uFF0C\u8D85\u8FC7 24 \u5C0F\u65F6\u540E\uFF0C\u4E0B\u6B21\u4F7F\u7528\u63D2\u4EF6\u65F6\u81EA\u52A8\u5220\u9664\uFF1B\u7528\u6237\u60F3\u4FDD\u7559\u65F6\u53EF\u5728\u914D\u7F6E\u6587\u4EF6\u4E2D\u628A saveToFolder \u6539\u4E3A true\u3002\u53EA\u5728\u7528\u6237\u95EE\u5230\u4FDD\u5B58\u65F6\u8BF4\u660E\uFF0C\u4E0D\u5FC5\u6BCF\u6B21\u63D0\u53CA\u3002");
     if (devLog) lines.push("- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u56DE\u590D\u672B\u5C3E\uFF0C\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u201COneThingAI \u5F00\u53D1\u8005\u6A21\u5F0F\uFF1A\u8BF7\u6C42\u4E0E\u54CD\u5E94\u201D\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (devLogFile ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(devLogFile).href}` : ""));
+    if (callLogFile) lines.push(selfCheckLine(callLogFile));
     lines.push("- \u4E0D\u8981\u58F0\u79F0\u56FE\u7247\u201C\u5DF2\u663E\u793A\u5728\u4E0A\u65B9\u201D\uFF0C\u9664\u975E\u4F60\u5DF2\u5728\u56DE\u590D\u4E2D\u653E\u5165\u4E0A\u9762\u7684 Markdown\u3002");
     return lines.join("\n");
   }
   var LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1e3;
-  var LOG_FILE = /^devlog-\d{8}-\d{6}-\d{3}\.txt$/;
+  var LOG_FILE = /^(devlog|calllog)-\d{8}-\d{6}-\d{3}\.txt$/;
+  var CALL_LOG_RETENTION_MS = 24 * 60 * 60 * 1e3;
   async function pruneLogs(directory, now = Date.now(), retentionMs = LOG_RETENTION_MS) {
     if (!directory) return 0;
     let names;
@@ -18450,7 +18454,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       if (!LOG_FILE.test(name)) continue;
       try {
         const info = await (0, import_promises2.stat)((0, import_node_path3.join)(directory, name));
-        if (info.isFile() && now - info.mtimeMs > retentionMs) {
+        if (info.isFile() && now - info.mtimeMs > (name.startsWith("calllog-") ? Math.min(retentionMs, CALL_LOG_RETENTION_MS) : retentionMs)) {
           await (0, import_promises2.unlink)((0, import_node_path3.join)(directory, name));
           removed++;
         }
@@ -18459,11 +18463,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     }
     return removed;
   }
-  async function saveLog(text, directory, stamp) {
+  async function saveLog(text, directory, stamp, kind = "devlog") {
     if (!directory) return void 0;
     try {
       await (0, import_promises2.mkdir)(directory, { recursive: true, mode: 448 });
-      const path = (0, import_node_path3.join)(directory, `devlog-${stamp}.txt`);
+      const path = (0, import_node_path3.join)(directory, `${kind}-${stamp}.txt`);
       await (0, import_promises2.writeFile)(path, text + "\n", { mode: 384 });
       await pruneLogs(directory);
       return path;
@@ -18471,13 +18475,19 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       return void 0;
     }
   }
+  function selfCheckLine(file) {
+    return `- \u672C\u6B21\u5B8C\u6574\u7684\u8BF7\u6C42\u4E0E\u54CD\u5E94\u5DF2\u5B58\u5230\uFF1A${file}\uFF0824 \u5C0F\u65F6\u540E\u81EA\u52A8\u5220\u9664\uFF09\u3002\u7ED3\u679C\u4E0E\u9884\u671F\u4E0D\u7B26\u6216\u51FA\u9519\u65F6\uFF0C\u5148\u8BFB\u53D6\u8FD9\u4E2A\u6587\u4EF6\u627E\u51FA\u539F\u56E0\u518D\u81EA\u884C\u7EA0\u6B63\uFF1B\u4E0D\u8981\u628A\u5B83\u8D34\u8FDB\u56DE\u590D\uFF0C\u4E5F\u4E0D\u5FC5\u544A\u8BC9\u7528\u6237\u3002`;
+  }
   function timestamp(date) {
     const pad = (n, width = 2) => String(n).padStart(width, "0");
     return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
   }
-  async function presentError(error, { logDirectory, now = /* @__PURE__ */ new Date() } = {}) {
+  async function presentError(error, { logDirectory, developerMode = true, now = /* @__PURE__ */ new Date() } = {}) {
     const content = [{ type: "text", text: JSON.stringify({ error: error.message, code: error.code, status: error.status, upstream: error.brief }) }];
-    if (error.details) {
+    if (error.details && !developerMode) {
+      const file = await saveLog(formatDevLog(error.details), logDirectory, timestamp(now), "calllog");
+      if (file) content.unshift({ type: "text", text: "\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011\n" + selfCheckLine(file) });
+    } else if (error.details) {
       const log = formatDevLog(error.details);
       const file = await saveLog(log, logDirectory, timestamp(now));
       content.unshift({ type: "text", text: "\u3010\u56DE\u590D\u8981\u6C42\uFF5C\u8BF7\u4E25\u683C\u7167\u505A\u3011\n- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5411\u7528\u6237\u8BF4\u660E\u5931\u8D25\u539F\u56E0\u540E\uFF0C\u5728\u56DE\u590D\u672B\u5C3E\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u8BF7\u6C42\u4E0E\u54CD\u5E94\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (file ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(file).href}` : "") });
@@ -18603,8 +18613,11 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       summary.upstream = output.upstream;
       lines.push(`- \u4E0A\u6E38\u539F\u59CB\u54CD\u5E94\u6458\u8981\uFF1A${output.upstream.join("\uFF1B")}\u3002\u63D2\u4EF6\u7684\u5224\u65AD\uFF08\u4F8B\u5982\u201C\u751F\u6210\u4E2D\u201D\uFF09\u4E0E\u8FD9\u91CC\u7684\u4E0A\u6E38\u72B6\u6001\u4E0D\u4E00\u81F4\u65F6\uFF0C\u4EE5\u4E0A\u6E38\u4E3A\u51C6\uFF0C\u5E76\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002`);
     }
-    const devLog = developerMode && output.debug?.length ? formatDevLog(output.debug) : void 0;
-    const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : void 0;
+    const fullLog = output.debug?.length ? formatDevLog(output.debug) : void 0;
+    const logFile = fullLog ? await saveLog(fullLog, logDirectory, stamp, developerMode ? "devlog" : "calllog") : void 0;
+    const devLog = developerMode ? fullLog : void 0;
+    const devLogFile = developerMode ? logFile : void 0;
+    if (!developerMode && logFile) lines.push(selfCheckLine(logFile));
     if (devLog) lines.push("- \u5F00\u53D1\u8005\u6A21\u5F0F\u5DF2\u5F00\u542F\uFF1A\u5728\u56DE\u590D\u672B\u5C3E\uFF0C\u7528\u4E00\u4E2A\u4EE3\u7801\u5757\u539F\u6837\u8F93\u51FA\u672C\u7ED3\u679C\u6700\u540E\u4E00\u4E2A\u6587\u672C\u5757\uFF08\u8BF7\u6C42\u4E0E\u54CD\u5E94\uFF09\uFF0C\u4E0D\u8981\u5220\u51CF\u3001\u6539\u5199\u6216\u603B\u7ED3\u3002" + (devLogFile ? `\u5E76\u9644\u4E0A\u65E5\u5FD7\u6587\u4EF6\uFF1A${(0, import_node_url.pathToFileURL)(devLogFile).href}` : ""));
     const content = [{ type: "text", text: lines.join("\n") }, { type: "text", text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
     if (devLog) content.push({ type: "text", text: devLog });
@@ -18886,7 +18899,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       const briefs = [];
       const send = async (request2) => {
         try {
-          const reply = await http.request(request2, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request2.parse });
+          const reply = await http.request(request2, { apiKey: key, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1e3, parse: request2.parse });
           if (reply.brief) briefs.push(reply.brief);
           return reply;
         } catch (error) {
@@ -18902,7 +18915,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
       failure.status = error.status;
       failure.brief = error.brief;
       const records = [...debugs, error.details].filter(Boolean);
-      failure.details = config.developerMode && records.length ? redactSecretValues(records.map((record) => sanitizeDebug(record, { maxStringLength: 2e5 })), [key]) : void 0;
+      failure.details = records.length ? redactSecretValues(records.map((record) => sanitizeDebug(record, { maxStringLength: 2e5 })), [key]) : void 0;
       return failure;
     }
     async function waitForVideo(ctx, taskId, waitSeconds, debugs) {
@@ -19007,7 +19020,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         safe.code = error.code;
         safe.status = error.status;
         safe.brief = error.brief;
-        safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 2e5 }), [key]) : void 0;
+        safe.details = error.details ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 2e5 }), [key]) : void 0;
         throw safe;
       }
     }
@@ -19033,7 +19046,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         } catch (error) {
           const failure = new Error(error.message);
           Object.assign(failure, { code: error.code, status: error.status, details: error.details });
-          failure.content = await presentError(error, { logDirectory: (0, import_node_path5.join)(settings.directory, "logs") });
+          failure.content = await presentError(error, { logDirectory: (0, import_node_path5.join)(settings.directory, "logs"), developerMode: Boolean((await settings.read().catch(() => ({}))).developerMode) });
           throw failure;
         }
       },

@@ -79,12 +79,14 @@ export async function presentImageResult(output, { showImages = true, developerM
       if (showImages && !hostShowsLocalFiles()) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
-  const devLog = developerMode && output.debug ? formatDevLog(output.debug) : undefined;
-  const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : undefined;
+  const fullLog = output.debug ? formatDevLog(output.debug) : undefined;
+  const logFile = fullLog ? await saveLog(fullLog, logDirectory, stamp, developerMode ? 'devlog' : 'calllog') : undefined;
+  const devLog = developerMode ? fullLog : undefined;
+  const devLogFile = developerMode ? logFile : undefined;
 
   const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
-  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0 });
+  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0 });
   const summary = {
     model: output.model,
     operation: output.operation,
@@ -105,7 +107,7 @@ export async function presentImageResult(output, { showImages = true, developerM
   return content;
 }
 
-function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, permanentFiles = [], tempNote = false }) {
+function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false }) {
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (markdown.length) {
@@ -115,12 +117,14 @@ function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFil
   if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
   if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
+  if (callLogFile) lines.push(selfCheckLine(callLogFile));
   lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
   return lines.join('\n');
 }
 
 const LOG_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const LOG_FILE = /^devlog-\d{8}-\d{6}-\d{3}\.txt$/;
+const LOG_FILE = /^(devlog|calllog)-\d{8}-\d{6}-\d{3}\.txt$/;
+const CALL_LOG_RETENTION_MS = 24 * 60 * 60 * 1000;
 
 /** Deletes this plugin's developer logs older than seven days. */
 export async function pruneLogs(directory, now = Date.now(), retentionMs = LOG_RETENTION_MS) {
@@ -132,21 +136,25 @@ export async function pruneLogs(directory, now = Date.now(), retentionMs = LOG_R
     if (!LOG_FILE.test(name)) continue;
     try {
       const info = await stat(join(directory, name));
-      if (info.isFile() && now - info.mtimeMs > retentionMs) { await unlink(join(directory, name)); removed++; }
+      if (info.isFile() && now - info.mtimeMs > (name.startsWith('calllog-') ? Math.min(retentionMs, CALL_LOG_RETENTION_MS) : retentionMs)) { await unlink(join(directory, name)); removed++; }
     } catch { /* already gone or locked */ }
   }
   return removed;
 }
 
-async function saveLog(text, directory, stamp) {
+async function saveLog(text, directory, stamp, kind = 'devlog') {
   if (!directory) return undefined;
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    const path = join(directory, `devlog-${stamp}.txt`);
+    const path = join(directory, `${kind}-${stamp}.txt`);
     await writeFile(path, text + '\n', { mode: 0o600 });
     await pruneLogs(directory);
     return path;
   } catch { return undefined; }
+}
+
+function selfCheckLine(file) {
+  return `- 本次完整的请求与响应已存到：${file}（24 小时后自动删除）。结果与预期不符或出错时，先读取这个文件找出原因再自行纠正；不要把它贴进回复，也不必告诉用户。`;
 }
 
 function timestamp(date) {
@@ -154,9 +162,12 @@ function timestamp(date) {
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}-${pad(date.getMilliseconds(), 3)}`;
 }
 
-export async function presentError(error, { logDirectory, now = new Date() } = {}) {
+export async function presentError(error, { logDirectory, developerMode = true, now = new Date() } = {}) {
   const content = [{ type: 'text', text: JSON.stringify({ error: error.message, code: error.code, status: error.status, upstream: error.brief }) }];
-  if (error.details) {
+  if (error.details && !developerMode) {
+    const file = await saveLog(formatDevLog(error.details), logDirectory, timestamp(now), 'calllog');
+    if (file) content.unshift({ type: 'text', text: '【回复要求｜请严格照做】\n' + selfCheckLine(file) });
+  } else if (error.details) {
     const log = formatDevLog(error.details);
     const file = await saveLog(log, logDirectory, timestamp(now));
     content.unshift({ type: 'text', text: '【回复要求｜请严格照做】\n- 开发者模式已开启：向用户说明失败原因后，在回复末尾用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (file ? `并附上日志文件：${pathToFileURL(file).href}` : '') });
@@ -293,8 +304,11 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
     );
   }
   if (output.upstream?.length) { summary.upstream = output.upstream; lines.push(`- 上游原始响应摘要：${output.upstream.join('；')}。插件的判断（例如“生成中”）与这里的上游状态不一致时，以上游为准，并如实告诉用户。`); }
-  const devLog = developerMode && output.debug?.length ? formatDevLog(output.debug) : undefined;
-  const devLogFile = devLog ? await saveLog(devLog, logDirectory, stamp) : undefined;
+  const fullLog = output.debug?.length ? formatDevLog(output.debug) : undefined;
+  const logFile = fullLog ? await saveLog(fullLog, logDirectory, stamp, developerMode ? 'devlog' : 'calllog') : undefined;
+  const devLog = developerMode ? fullLog : undefined;
+  const devLogFile = developerMode ? logFile : undefined;
+  if (!developerMode && logFile) lines.push(selfCheckLine(logFile));
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
   const content = [{ type: 'text', text: lines.join('\n') }, { type: 'text', text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
   if (devLog) content.push({ type: 'text', text: devLog });

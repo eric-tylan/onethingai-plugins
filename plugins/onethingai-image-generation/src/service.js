@@ -142,7 +142,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     const url = { seedance: endpoints.videoTasks, minimax: endpoints.minimaxVideo, minimaxQuery: endpoints.minimaxVideoQuery, wan: endpoints.wanVideo, wanTasks: endpoints.wanTasks };
     const briefs = [];
     const send = async (request) => {
-      try { const reply = await http.request(request, { apiKey: key, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse }); if (reply.brief) briefs.push(reply.brief); return reply; }
+      try { const reply = await http.request(request, { apiKey: key, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse }); if (reply.brief) briefs.push(reply.brief); return reply; }
       catch (error) { if (error.brief) briefs.push(error.brief); throw error; }
     };
     return { config, model, key, url, send, briefs };
@@ -152,7 +152,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     const failure = new Error(error.userFacing || !error.code ? redactSecretValues(error.message, [key]) : (error.upstreamMessage ? `OneThingAI 视频请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 视频请求失败，请检查参数、密钥权限和上游服务。'));
     failure.code = error.code; failure.status = error.status; failure.brief = error.brief;
     const records = [...debugs, error.details].filter(Boolean);
-    failure.details = config.developerMode && records.length ? redactSecretValues(records.map(record => sanitizeDebug(record, { maxStringLength: 200000 })), [key]) : undefined;
+    failure.details = records.length ? redactSecretValues(records.map(record => sanitizeDebug(record, { maxStringLength: 200000 })), [key]) : undefined;
     return failure;
   }
 
@@ -259,7 +259,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       safe.code = error.code;
       safe.status = error.status;
       safe.brief = error.brief;
-      safe.details = config.developerMode ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 200000 }), [key]) : undefined;
+      safe.details = error.details ? redactSecretValues(sanitizeDebug(error.details, { maxStringLength: 200000 }), [key]) : undefined;
       throw safe;
     }
   }
@@ -285,7 +285,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
         return await presentImageResult(output, { showImages: config.showImages, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
       } catch (error) {
         const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });
-        failure.content = await presentError(error, { logDirectory: join(settings.directory, 'logs') });
+        failure.content = await presentError(error, { logDirectory: join(settings.directory, 'logs'), developerMode: Boolean((await settings.read().catch(() => ({}))).developerMode) });
         throw failure;
       }
     },

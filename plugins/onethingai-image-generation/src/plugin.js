@@ -35,7 +35,7 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
       if (!adapter) throw new Error(`不支持的模型: ${modelId}`);
       const request = adapter.buildRequest(operation, input, resolveEndpoints(config));
       const apiKey = await credentials.getApiKey();
-      return http.request(request, { apiKey, developerMode: config.developerMode, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
+      return http.request(request, { apiKey, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
     },
   };
 }

@@ -153,7 +153,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
-| 0.9.9 | 出图结果默认只给图片文件地址，不再附带图片数据（省 token，修复 DeepSeek Harness 等软件里大图导致的“MCP connection closed”）；新增 `imagesToAI` 设置，需要 AI 看图时再开启；Claude 系列软件仍附带图片数据（3.5 MB 以内），否则看不到图；视频尾帧同样处理 |
+| 0.9.9 | 出图结果默认只给图片文件地址，不再附带图片数据（省 token，修复 DeepSeek Harness 等软件里大图导致的“MCP connection closed”）；新增 `imagesToAI` 设置，需要 AI 看图时再开启；Claude 系列软件仍附带图片数据（3.5 MB 以内），否则看不到图；视频尾帧同样处理；DeepSeek Harness 改用普通本地路径显示图片（Windows、Mac 都已确认） |
 | 0.9.8 | WorkBuddy / CodeBuddy 中出图结果不再附带整张图片数据（避免结果过大被丢弃），图片由软件按文件路径显示；不开开发者模式也保存完整请求与响应（24 小时），供 AI 自动纠错 |
 | 0.9.7 | 修复 MiniMax-H3 视频做好后一直显示"生成中"；MiniMax-H3 纯文字生成默认 16:9 比例；失败时直接显示上游给出的原因；不开开发者模式也附一行上游摘要；开发者日志保留 7 天；连上插件时清理过期临时文件 |
 | 0.9.6 | 支持 ChatGPT 桌面应用（Work 模式本机对话）；WorkBuddy 新对话第一句就能用插件（连接器不再延迟加载）；Mac 版 WorkBuddy 启动脚本 |

@@ -18335,7 +18335,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   }
   function linkStyle(env = process.env) {
     const forced = String(env.ONETHINGAI_IMAGE_LINKS || "").trim().toLowerCase();
-    return forced === "path" || forced === "file" ? forced : /workbuddy|codebuddy/i.test(hostClient) ? "path" : "file";
+    return forced === "path" || forced === "file" ? forced : /workbuddy|codebuddy|deepseek|dsh|harness/i.test(hostClient) ? "path" : "file";
   }
   function hostShowsLocalFiles(env = process.env) {
     return linkStyle(env) === "path";

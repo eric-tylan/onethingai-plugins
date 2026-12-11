@@ -23,14 +23,15 @@ const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 const TEMP_RETENTION_MS = 24 * 60 * 60 * 1000;
 const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
 
-// WorkBuddy / CodeBuddy show Markdown images from plain local paths (C:/… or /Users/…) but not
-// from file:// URLs; other hosts take file:// URLs. ONETHINGAI_IMAGE_LINKS=path|file overrides.
+// WorkBuddy / CodeBuddy and DeepSeek Harness show Markdown images from plain local paths (C:/… or
+// /Users/…) but not from file:// URLs; other hosts take file:// URLs. ONETHINGAI_IMAGE_LINKS=path|file overrides.
+const PATH_LINK_HOSTS = /workbuddy|codebuddy|deepseek|dsh|harness/i;
 let hostClient = '';
 export function setHostClient(name) { hostClient = typeof name === 'string' ? name : ''; }
 export function hostClientName() { return hostClient; }
 function linkStyle(env = process.env) {
   const forced = String(env.ONETHINGAI_IMAGE_LINKS || '').trim().toLowerCase();
-  return forced === 'path' || forced === 'file' ? forced : /workbuddy|codebuddy/i.test(hostClient) ? 'path' : 'file';
+  return forced === 'path' || forced === 'file' ? forced : PATH_LINK_HOSTS.test(hostClient) ? 'path' : 'file';
 }
 // WorkBuddy / CodeBuddy show images from the local file themselves and refuse large tool results, so there the
 // result carries the path only, never the image bytes (a 1024×1024 PNG is megabytes of base64).

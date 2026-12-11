@@ -19,9 +19,15 @@ const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
 let hostClient = '';
 export function setHostClient(name) { hostClient = typeof name === 'string' ? name : ''; }
 export function hostClientName() { return hostClient; }
-export function localMediaLink(path, env = process.env) {
+function linkStyle(env = process.env) {
   const forced = String(env.ONETHINGAI_IMAGE_LINKS || '').trim().toLowerCase();
-  const style = forced === 'path' || forced === 'file' ? forced : /workbuddy|codebuddy/i.test(hostClient) ? 'path' : 'file';
+  return forced === 'path' || forced === 'file' ? forced : /workbuddy|codebuddy/i.test(hostClient) ? 'path' : 'file';
+}
+// WorkBuddy / CodeBuddy show images from the local file themselves and refuse large tool results, so there the
+// result carries the path only, never the image bytes (a 1024×1024 PNG is megabytes of base64).
+export function hostShowsLocalFiles(env = process.env) { return linkStyle(env) === 'path'; }
+export function localMediaLink(path, env = process.env) {
+  const style = linkStyle(env);
   if (style === 'file') return pathToFileURL(path).href;
   const plain = path.replace(/\\/g, '/');
   return /[\s()<>]/.test(plain) ? `<${plain}>` : plain;
@@ -70,7 +76,7 @@ export async function presentImageResult(output, { showImages = true, developerM
         await writeFile(path, loaded.bytes);
         saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(path)})` });
       } catch { /* not saved: the URL below is still given */ }
-      if (showImages) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
+      if (showImages && !hostShowsLocalFiles()) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
   const devLog = developerMode && output.debug ? formatDevLog(output.debug) : undefined;
@@ -103,7 +109,7 @@ function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFil
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (markdown.length) {
-    lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具返回的图片内容只有你看得到，用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
+    lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具结果里的图片用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
     if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
   if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
@@ -272,7 +278,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
-        blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
+        if (!hostShowsLocalFiles()) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
         lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
       }
     }

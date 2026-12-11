@@ -120,7 +120,8 @@ test('return_last_frame shows the last frame image; saveToFolder keeps the video
   assert.deepEqual(saved.map(n => n.split('.').pop()), ['mp4', 'png']);
   assert.ok(content.some(b => b.type === 'image' && b.mimeType === 'image/png'));
   assert.match(content[0].text, /!\[视频尾帧\]\(file:/);
-  assert.match(content[0].text, /永久保存/);
+  assert.match(content[0].text, /保存位置：.*\.mp4/);
+  assert.match(content[0].text, /保存位置：.*\.png/);
 });
 
 test('API rules are checked before any paid request', async t => {

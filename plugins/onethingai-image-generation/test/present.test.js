@@ -158,3 +158,24 @@ test('upstream brief: status, reason and request ID in one line', async () => {
   assert.equal(upstreamBrief(200, { 'x-request-id': 'r1' }, { id: 'j', task: { status: 'succeeded' } }), 'HTTP 200 · 状态 succeeded · 请求 ID r1');
   assert.equal(upstreamBrief(400, {}, { error: { message: 'invalid params, ratio is required' } }), 'HTTP 400 · invalid params, ratio is required');
 });
+
+test('every host gets the absolute saved path last; Claude gets no local-file Markdown', async t => {
+  const { setHostClient } = await import('../src/present.js');
+  const settings = await setup(t);
+  const service = createService({ settings, fetchImpl: async () => api({ data: [{ b64_json: PNG.toString('base64') }] }) });
+  try {
+    for (const host of ['claude-ai', 'codex-mcp-client', 'deepseek-harness', 'workbuddy']) {
+      setHostClient(host);
+      const content = await service.respond('onethingai_image', { prompt: 'cat' });
+      const text = content[0].text;
+      const lines = text.split('\n');
+      const pathLine = lines.findIndex(line => line.startsWith('保存位置：/'));
+      assert.ok(pathLine > 0, host);
+      assert.ok(lines.slice(pathLine).every(line => !line.startsWith('- ')), `${host}: path instruction comes last`);
+      if (host === 'claude-ai') {
+        assert.equal(/!\[OneThingAI 图片/.test(text), false);
+        assert.equal(content.filter(block => block.type === 'image').length, 1);
+      } else assert.match(text, /!\[OneThingAI 图片 1\]/);
+    }
+  } finally { setHostClient(''); }
+});

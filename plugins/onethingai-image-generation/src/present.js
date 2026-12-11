@@ -32,6 +32,14 @@ export function imageDataBlock(shown, imagesToAI = false) {
   if (!inlineImageAllowed(shown.bytes, imagesToAI)) return undefined;
   return { type: 'image', data: shown.bytes.toString('base64'), mimeType: shown.mimeType };
 }
+// Every reply ends with where the files are on the user's computer, in every host, with or without
+// developer mode: plain text, last, after any developer log.
+export function savedPathsLine(paths, permanent) {
+  if (!paths.length) return undefined;
+  const note = permanent ? '' : '（临时文件，24 小时后自动删除；要长期保留，可在配置文件中把 saveToFolder 改为 true）';
+  return ['- 回复的最后（开发者日志之后）单独写出文件在电脑上的绝对路径，原样纯文本，不要做成链接，也不要放进代码块：',
+    ...paths.map(path => `保存位置：${path}`), ...(note ? [note] : [])].join('\n');
+}
 function folderLine(folder) {
   return hostNeedsImageData() ? `📂 原图保存在：\`${folder}\`` : `[📂 打开原图所在文件夹](${localMediaLink(folder)})`;
 }
@@ -122,8 +130,11 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
 
   const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
-  if (markdown.length && saved.length) markdown.push(folderLine(folder.path));
-  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0, aiSeesImages: blocks.length > 0 });
+  // Claude apps cannot show local files in a reply (broken image); they show the image data in the tool result.
+  const shownInResult = hostNeedsImageData() && blocks.length > 0;
+  if (shownInResult) markdown.splice(0, markdown.length, ...markdown.filter(line => /\]\(https:\/\//.test(line)));
+  else if (markdown.length && saved.length) markdown.push(folderLine(folder.path));
+  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, savedPaths: saved.map(item => item.path), permanent: folder.permanent, shownInResult, aiSeesImages: blocks.length > 0 });
   const summary = {
     model: output.model,
     operation: output.operation,
@@ -144,19 +155,22 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
   return content;
 }
 
-function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, permanentFiles = [], tempNote = false, aiSeesImages = true }) {
+function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, savedPaths = [], permanent = false, shownInResult = false, aiSeesImages = true }) {
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
-  else if (markdown.length) {
+  else if (shownInResult) {
+    lines.push('- 图片已在工具结果里显示给用户。回复里不要放 Markdown 图片或本地文件链接（这里显示不了，只会出现坏图标）。');
+    if (markdown.length) lines.push('- 下面是网络链接，可以原样放进回复：', ...markdown);
+  } else if (markdown.length) {
     lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具结果里的图片用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
     if (markdown.filter(line => line.startsWith('!')).length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
   if (imageCount && !aiSeesImages) lines.push('- 本结果只有图片地址，你看不到图片内容：不要描述或评价图里画了什么；用户想让你检查图片时，请他把图片发给你，或在配置中开启 imagesToAI。');
-  if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
-  if (tempNote) lines.push('- 图片只临时保存用于显示（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明，不必每次提及。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
   if (callLogFile) lines.push(selfCheckLine(callLogFile));
-  lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
+  if (!shownInResult) lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
+  const pathsLine = savedPathsLine(savedPaths, permanent);
+  if (pathsLine) lines.push(pathsLine);
   return lines.join('\n');
 }
 
@@ -312,6 +326,7 @@ export async function presentVideoResult(output, { imagesToAI = false, saveToFol
   const stamp = timestamp(now);
   const lines = ['【回复要求｜请严格照做】'];
   const blocks = [];
+  const videoPaths = [];
   const summary = { model: output.model, taskId: task.taskId, status: task.status, seed: task.seed, draft: task.draft, progress: task.progress, duration: task.duration, resolution: task.resolution, ratio: task.ratio, framesPerSecond: task.framesPerSecond, generateAudio: task.generateAudio, usage: task.usage };
   if (task.status === 'succeeded') {
     const video = task.videoUrl ? await saveRemote(task.videoUrl, folder.path, `onethingai-${stamp}-1`, fetchImpl, 'video') : undefined;
@@ -321,14 +336,16 @@ export async function presentVideoResult(output, { imagesToAI = false, saveToFol
     if (video) lines.push(`[▶ 打开视频（${describe(task)}）](${localMediaLink(video.path)})`);
     if (task.videoUrl) lines.push(`[下载视频](${task.videoUrl})`);
     if (!video && !task.videoUrl) lines.push('（上游没有返回视频地址，请如实告诉用户。）');
-    if (folder.permanent && video) lines.push(`- 视频已永久保存（saveToFolder 已开启），告诉用户保存位置：${video.path}`);
-    if (!folder.permanent && video) lines.push('- 视频只临时保存（saveToFolder 为 false），超过 24 小时后，下次使用插件时自动删除；用户想保留时可在配置文件中把 saveToFolder 改为 true。只在用户问到保存时说明。');
+    if (video) videoPaths.push(video.path);
     if (task.lastFrameUrl) {
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
-        { const block = imageDataBlock(await shownImage(frame), imagesToAI); if (block) blocks.push(block); }
-        lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
+        const block = imageDataBlock(await shownImage(frame), imagesToAI);
+        if (block) blocks.push(block);
+        if (hostNeedsImageData() && block) lines.push('- 尾帧图片已在工具结果里显示给用户，回复里不要放它的 Markdown 图片。');
+        else lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
+        videoPaths.push(frame.path);
       }
     }
   } else if (task.status === 'cancelled') {
@@ -348,6 +365,8 @@ export async function presentVideoResult(output, { imagesToAI = false, saveToFol
   const devLogFile = developerMode ? logFile : undefined;
   if (!developerMode && logFile) lines.push(selfCheckLine(logFile));
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（请求与响应），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
+  const pathsLine = savedPathsLine(videoPaths, folder.permanent);
+  if (pathsLine) lines.push(pathsLine);
   const content = [{ type: 'text', text: lines.join('\n') }, { type: 'text', text: JSON.stringify(stripImageData(summary), null, 2) }, ...blocks];
   if (devLog) content.push({ type: 'text', text: devLog });
   return content;

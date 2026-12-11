@@ -52,7 +52,8 @@ test('saveToFolder false: image goes to the temp folder only, never the save fol
   assert.equal(files.length, 1);
   const link = content[0].text.match(/\((file:\/\/[^)]+)\)/)[1];
   assert.equal(fileURLToPath(link), join(tempFolder, files[0]));
-  assert.match(content[0].text, /24 小时后，下次使用插件时自动删除/);
+  assert.match(content[0].text, /24 小时后自动删除/);
+  assert.ok(content[0].text.includes(`保存位置：${join(tempFolder, files[0])}`));
   assert.equal(JSON.parse(content[1].text).images[0].savedTo, undefined);
 });
 

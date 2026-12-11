@@ -8,6 +8,11 @@ import { pathToFileURL } from 'node:url';
 
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+// Image bytes go into the tool result only up to this size. Bigger images (4K PNGs run to 10–25 MB)
+// make the result too large: hosts drop the connection ("MCP connection closed") or the model refuses
+// the image (many accept at most 5 MB). They are shown from the saved file instead, in every host.
+export const MAX_INLINE_IMAGE_BYTES = 3.5 * 1024 * 1024;
+export function inlineImageAllowed(bytes) { return !hostShowsLocalFiles() && bytes.length <= MAX_INLINE_IMAGE_BYTES; }
 const IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 
@@ -76,7 +81,7 @@ export async function presentImageResult(output, { showImages = true, developerM
         await writeFile(path, loaded.bytes);
         saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(path)})` });
       } catch { /* not saved: the URL below is still given */ }
-      if (showImages && !hostShowsLocalFiles()) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
+      if (showImages && inlineImageAllowed(loaded.bytes)) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
     }
   }
   const fullLog = output.debug ? formatDevLog(output.debug) : undefined;
@@ -289,7 +294,7 @@ export async function presentVideoResult(output, { saveToFolder = false, saveFol
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
-        if (!hostShowsLocalFiles()) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
+        if (inlineImageAllowed(frame.bytes)) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
         lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
       }
     }

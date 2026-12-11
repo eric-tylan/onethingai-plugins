@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.8**
+**当前版本：0.9.9**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
@@ -152,6 +152,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.9 | 大图（如 GIM3P4K 的 4K 图，超过约 3.5 MB）不再把图片数据放进工具结果，改为按保存的文件显示，修复 DeepSeek Harness 等软件中“MCP connection closed”；所有支持的软件都生效 |
 | 0.9.8 | WorkBuddy / CodeBuddy 中出图结果不再附带整张图片数据（避免结果过大被丢弃），图片由软件按文件路径显示；不开开发者模式也保存完整请求与响应（24 小时），供 AI 自动纠错 |
 | 0.9.7 | 修复 MiniMax-H3 视频做好后一直显示"生成中"；MiniMax-H3 纯文字生成默认 16:9 比例；失败时直接显示上游给出的原因；不开开发者模式也附一行上游摘要；开发者日志保留 7 天；连上插件时清理过期临时文件 |
 | 0.9.6 | 支持 ChatGPT 桌面应用（Work 模式本机对话）；WorkBuddy 新对话第一句就能用插件（连接器不再延迟加载）；Mac 版 WorkBuddy 启动脚本 |

@@ -18321,6 +18321,63 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     });
   }
 
+  // src/preview.js
+  var import_node_child_process_preview = __require("node:child_process");
+  var import_promises_preview = __require("node:fs/promises");
+  var import_node_os_preview = __require("node:os");
+  var import_node_path_preview = __require("node:path");
+  var PREVIEW_MAX_SIDE = 1600;
+  var PREVIEW_SKIP_BYTES = 1024 * 1024;
+  function runPreviewTool(command, args) {
+    return new Promise((resolve, reject) => {
+      (0, import_node_child_process_preview.execFile)(command, args, { timeout: 2e4, windowsHide: true }, (error) => error ? reject(error) : resolve());
+    });
+  }
+  var WINDOWS_PREVIEW_SCRIPT = `
+param($in, $out, $max)
+Add-Type -AssemblyName System.Drawing
+$src = [System.Drawing.Image]::FromFile($in)
+try {
+  $scale = [Math]::Min(1.0, [double]$max / [Math]::Max($src.Width, $src.Height))
+  $w = [int][Math]::Max(1, [Math]::Round($src.Width * $scale)); $h = [int][Math]::Max(1, [Math]::Round($src.Height * $scale))
+  $bmp = New-Object System.Drawing.Bitmap $w, $h
+  $g = [System.Drawing.Graphics]::FromImage($bmp)
+  $g.Clear([System.Drawing.Color]::White)
+  $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+  $g.DrawImage($src, 0, 0, $w, $h)
+  $codec = [System.Drawing.Imaging.ImageCodecInfo]::GetImageEncoders() | Where-Object { $_.MimeType -eq 'image/jpeg' }
+  $params = New-Object System.Drawing.Imaging.EncoderParameters 1
+  $params.Param[0] = New-Object System.Drawing.Imaging.EncoderParameter ([System.Drawing.Imaging.Encoder]::Quality), 80L
+  $bmp.Save($out, $codec, $params)
+  $g.Dispose(); $bmp.Dispose()
+} finally { $src.Dispose() }
+`;
+  async function makePreview(bytes, mimeType, { platform = process.platform } = {}) {
+    if (platform !== "darwin" && platform !== "win32") return void 0;
+    let directory;
+    try {
+      directory = await (0, import_promises_preview.mkdtemp)((0, import_node_path_preview.join)((0, import_node_os_preview.tmpdir)(), "onethingai-preview-"));
+      const input = (0, import_node_path_preview.join)(directory, `in.${mimeType === "image/jpeg" ? "jpg" : mimeType === "image/webp" ? "webp" : mimeType === "image/gif" ? "gif" : "png"}`);
+      const output = (0, import_node_path_preview.join)(directory, "preview.jpg");
+      await (0, import_promises_preview.writeFile)(input, bytes);
+      if (platform === "darwin") {
+        await runPreviewTool("/usr/bin/sips", ["-s", "format", "jpeg", "-s", "formatOptions", "80", "-Z", String(PREVIEW_MAX_SIDE), input, "--out", output]);
+      } else {
+        const script = (0, import_node_path_preview.join)(directory, "preview.ps1");
+        await (0, import_promises_preview.writeFile)(script, WINDOWS_PREVIEW_SCRIPT, "utf8");
+        await runPreviewTool("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, input, output, String(PREVIEW_MAX_SIDE)]);
+      }
+      const preview = await (0, import_promises_preview.readFile)(output);
+      if (preview.length < 4 || preview[0] !== 255 || preview[1] !== 216 || preview.length >= bytes.length) return void 0;
+      return { bytes: preview, mimeType: "image/jpeg" };
+    } catch {
+      return void 0;
+    } finally {
+      if (directory) await (0, import_promises_preview.rm)(directory, { recursive: true, force: true }).catch(() => {
+      });
+    }
+  }
+
   // src/present.js
   var import_promises2 = __require("node:fs/promises");
   var import_node_path3 = __require("node:path");
@@ -18355,10 +18412,21 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
   function inlineImageAllowed(bytes, imagesToAI = false) {
     return !hostShowsLocalFiles() && (imagesToAI || hostNeedsImageData()) && bytes.length <= MAX_INLINE_IMAGE_BYTES;
   }
+  async function shownImage(image) {
+    if (image.bytes.length <= PREVIEW_SKIP_BYTES) return image;
+    return await makePreview(image.bytes, image.mimeType).catch(() => void 0) ?? image;
+  }
+  function imageDataBlock(shown, imagesToAI = false) {
+    if (!inlineImageAllowed(shown.bytes, imagesToAI)) return void 0;
+    return { type: "image", data: shown.bytes.toString("base64"), mimeType: shown.mimeType };
+  }
+  function folderLine(folder) {
+    return hostNeedsImageData() ? `\u1F4C2 \u539F\u56FE\u4FDD\u5B58\u5728\uFF1A\`${folder}\`` : `[\u1F4C2 \u6253\u5F00\u539F\u56FE\u6240\u5728\u6587\u4EF6\u5939](${localMediaLink(folder)})`;
+  }
   var IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
   var DATA_URL2 = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
   var TEMP_RETENTION_MS = 24 * 60 * 60 * 1e3;
-  var MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
+  var MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+(-preview)?\.[a-z0-9]+$/;
   function mediaFolder({ saveToFolder = false, saveFolder, tempFolder } = {}) {
     const defaults = defaultFolders();
     return saveToFolder ? { path: resolveFolder(saveFolder, defaults.saveFolder), permanent: true } : { path: resolveFolder(tempFolder, defaults.tempFolder), permanent: false };
@@ -18398,13 +18466,28 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         const loaded = await loadImage(image, fetchImpl).catch(() => void 0);
         if (!loaded) continue;
         const path = (0, import_node_path3.join)(directory, `onethingai-${stamp}-${index + 1}.${EXTENSIONS[loaded.mimeType]}`);
+        const shown = showImages ? await shownImage(loaded) : loaded;
         try {
           await (0, import_promises2.mkdir)(directory, { recursive: true });
           await (0, import_promises2.writeFile)(path, loaded.bytes);
-          saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI \u56FE\u7247 ${index + 1}](${localMediaLink(path)})` });
+          let shownPath = path;
+          if (shown !== loaded) {
+            const previewDirectory = mediaFolder({ tempFolder }).path;
+            const previewPath = (0, import_node_path3.join)(previewDirectory, `onethingai-${stamp}-${index + 1}-preview.jpg`);
+            try {
+              await (0, import_promises2.mkdir)(previewDirectory, { recursive: true });
+              await (0, import_promises2.writeFile)(previewPath, shown.bytes);
+              shownPath = previewPath;
+            } catch {
+            }
+          }
+          saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI \u56FE\u7247 ${index + 1}](${localMediaLink(shownPath)})` });
         } catch {
         }
-        if (showImages && inlineImageAllowed(loaded.bytes, imagesToAI)) blocks.push({ type: "image", data: loaded.bytes.toString("base64"), mimeType: loaded.mimeType });
+        if (showImages) {
+          const block = imageDataBlock(shown, imagesToAI);
+          if (block) blocks.push(block);
+        }
       }
     }
     const fullLog = output.debug ? formatDevLog(output.debug) : void 0;
@@ -18412,6 +18495,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     const devLog = developerMode ? fullLog : void 0;
     const devLogFile = developerMode ? logFile : void 0;
     const markdown = !showImages ? [] : images.map((image, index) => saved.find((item) => item.index === index)?.markdown ?? (typeof image.url === "string" && /^https:\/\//i.test(image.url) ? `![OneThingAI \u56FE\u7247 ${index + 1}](${image.url})` : void 0)).filter(Boolean);
+    if (markdown.length && saved.length) markdown.push(folderLine(folder.path));
     const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? void 0 : logFile, permanentFiles: saved.filter((item) => item.permanent).map((item) => item.path), tempNote: !folder.permanent && saved.length > 0, aiSeesImages: blocks.length > 0 });
     const summary = {
       model: output.model,
@@ -18440,7 +18524,7 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
     if (!imageCount) lines.push("- \u63A5\u53E3\u6CA1\u6709\u8FD4\u56DE\u56FE\u7247\uFF0C\u5982\u5B9E\u544A\u8BC9\u7528\u6237\u3002");
     else if (markdown.length) {
       lines.push(`- \u7528\u6237\u53EA\u6709\u5728\u4F60\u7684\u56DE\u590D\u91CC\u770B\u5230\u4E0B\u9762\u7684 Markdown \u624D\u80FD\u770B\u5230\u56FE\u7247\uFF08\u5DE5\u5177\u7ED3\u679C\u91CC\u7684\u56FE\u7247\u7528\u6237\u770B\u4E0D\u5230\uFF09\u3002\u628A\u4E0B\u9762\u6BCF\u4E00\u884C\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF0C\u5355\u72EC\u6210\u884C\uFF0C\u4E0D\u8981\u6539\u5199\u8DEF\u5F84\uFF1A`, ...markdown);
-      if (markdown.length < imageCount) lines.push("- \u90E8\u5206\u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\u6216\u663E\u793A\uFF0C\u8BF7\u8BF4\u660E\u5E76\u9644\u4E0A\u7ED3\u679C\u4E2D\u7684 url\u3002");
+      if (markdown.filter((line) => line.startsWith("!")).length < imageCount) lines.push("- \u90E8\u5206\u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\u6216\u663E\u793A\uFF0C\u8BF7\u8BF4\u660E\u5E76\u9644\u4E0A\u7ED3\u679C\u4E2D\u7684 url\u3002");
     } else lines.push(showImages ? "- \u56FE\u7247\u65E0\u6CD5\u4FDD\u5B58\uFF0C\u4E5F\u6CA1\u6709\u53EF\u7528\u94FE\u63A5\uFF0C\u8BF7\u5982\u5B9E\u8BF4\u660E\u3002" : "- showImages \u5DF2\u5173\u95ED\uFF1A\u53EA\u628A\u7ED3\u679C\u4E2D\u7684 url \u544A\u8BC9\u7528\u6237\u3002");
     if (imageCount && !aiSeesImages) lines.push("- \u672C\u7ED3\u679C\u53EA\u6709\u56FE\u7247\u5730\u5740\uFF0C\u4F60\u770B\u4E0D\u5230\u56FE\u7247\u5185\u5BB9\uFF1A\u4E0D\u8981\u63CF\u8FF0\u6216\u8BC4\u4EF7\u56FE\u91CC\u753B\u4E86\u4EC0\u4E48\uFF1B\u7528\u6237\u60F3\u8BA9\u4F60\u68C0\u67E5\u56FE\u7247\u65F6\uFF0C\u8BF7\u4ED6\u628A\u56FE\u7247\u53D1\u7ED9\u4F60\uFF0C\u6216\u5728\u914D\u7F6E\u4E2D\u5F00\u542F imagesToAI\u3002");
     if (permanentFiles.length) lines.push(`- \u56FE\u7247\u5DF2\u6C38\u4E45\u4FDD\u5B58\uFF08saveToFolder \u5DF2\u5F00\u542F\uFF09\uFF0C\u544A\u8BC9\u7528\u6237\u4FDD\u5B58\u4F4D\u7F6E\uFF1A${permanentFiles.join("\u3001")}`);
@@ -18607,7 +18691,10 @@ var __onethingaiDeps = { Server, StdioServerTransport, CallToolRequestSchema, Li
         const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, "image");
         summary.lastFrameUrl = task.lastFrameUrl;
         if (frame) {
-          if (inlineImageAllowed(frame.bytes, imagesToAI)) blocks.push({ type: "image", data: frame.bytes.toString("base64"), mimeType: frame.mimeType });
+          {
+            const block = imageDataBlock(await shownImage(frame), imagesToAI);
+            if (block) blocks.push(block);
+          }
           lines.push("- \u5C3E\u5E27\u56FE\u7247\uFF1A\u628A\u8FD9\u884C\u4E5F\u539F\u6837\u653E\u8FDB\u56DE\u590D\uFF1A", `![\u89C6\u9891\u5C3E\u5E27](${localMediaLink(frame.path)})`);
         }
       }

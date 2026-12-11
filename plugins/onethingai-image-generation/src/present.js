@@ -5,23 +5,41 @@ import { mkdir, readdir, stat, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { defaultFolders, resolveFolder } from './folders.js';
 import { pathToFileURL } from 'node:url';
+import { makePreview, PREVIEW_SKIP_BYTES } from './preview.js';
 
 const MAX_IMAGES = 8;
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 // Results carry the saved file's address, not the image bytes: bytes cost tokens, many models cannot
 // read images, and big results make hosts drop the connection ("MCP connection closed"). Bytes are
 // added only where the user would otherwise not see the image (Claude apps) or when imagesToAI is on,
-// never in WorkBuddy / CodeBuddy, and never above 3.5 MB (many models take at most 5 MB of base64).
+// never in WorkBuddy / CodeBuddy / DeepSeek Harness; images over 1 MB travel as a small JPEG preview,
+// and nothing above 3.5 MB is ever sent (many models take at most 5 MB of base64).
 export const MAX_INLINE_IMAGE_BYTES = 3.5 * 1024 * 1024;
 export function hostNeedsImageData() { return /claude/i.test(hostClient); }
 export function inlineImageAllowed(bytes, imagesToAI = false) {
   return !hostShowsLocalFiles() && (imagesToAI || hostNeedsImageData()) && bytes.length <= MAX_INLINE_IMAGE_BYTES;
 }
+// What is shown: images over 1 MB as a small JPEG preview (long side 1600 px); the original stays on
+// disk and the reply links to its folder. Without a preview the original is shown.
+let previewMaker = makePreview;
+export function setPreviewMaker(fn) { previewMaker = fn || makePreview; }
+export async function shownImage(image) {
+  if (image.bytes.length <= PREVIEW_SKIP_BYTES) return image;
+  return (await previewMaker(image.bytes, image.mimeType).catch(() => undefined)) ?? image;
+}
+/** The image data block for a result, when one is wanted and small enough. */
+export function imageDataBlock(shown, imagesToAI = false) {
+  if (!inlineImageAllowed(shown.bytes, imagesToAI)) return undefined;
+  return { type: 'image', data: shown.bytes.toString('base64'), mimeType: shown.mimeType };
+}
+function folderLine(folder) {
+  return hostNeedsImageData() ? `📂 原图保存在：\`${folder}\`` : `[📂 打开原图所在文件夹](${localMediaLink(folder)})`;
+}
 const IMAGE_DATA_KEY = /^(b64_json|b64Json|base64)$/;
 const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,(.*)$/is;
 
 const TEMP_RETENTION_MS = 24 * 60 * 60 * 1000;
-const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+\.[a-z0-9]+$/;
+const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+(-preview)?\.[a-z0-9]+$/;
 
 // WorkBuddy / CodeBuddy and DeepSeek Harness show Markdown images from plain local paths (C:/… or
 // /Users/…) but not from file:// URLs; other hosts take file:// URLs. ONETHINGAI_IMAGE_LINKS=path|file overrides.
@@ -81,12 +99,20 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
       const loaded = await loadImage(image, fetchImpl).catch(() => undefined);
       if (!loaded) continue;
       const path = join(directory, `onethingai-${stamp}-${index + 1}.${EXTENSIONS[loaded.mimeType]}`);
+      const shown = showImages ? await shownImage(loaded) : loaded;
       try {
         await mkdir(directory, { recursive: true });
         await writeFile(path, loaded.bytes);
-        saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(path)})` });
+        let shownPath = path;
+        if (shown !== loaded) {
+          // Previews live in the temp folder (cleaned after 24 hours), even when originals are kept.
+          const previewDirectory = mediaFolder({ tempFolder }).path;
+          const previewPath = join(previewDirectory, `onethingai-${stamp}-${index + 1}-preview.jpg`);
+          try { await mkdir(previewDirectory, { recursive: true }); await writeFile(previewPath, shown.bytes); shownPath = previewPath; } catch { /* show the original */ }
+        }
+        saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(shownPath)})` });
       } catch { /* not saved: the URL below is still given */ }
-      if (showImages && inlineImageAllowed(loaded.bytes, imagesToAI)) blocks.push({ type: 'image', data: loaded.bytes.toString('base64'), mimeType: loaded.mimeType });
+      if (showImages) { const block = imageDataBlock(shown, imagesToAI); if (block) blocks.push(block); }
     }
   }
   const fullLog = output.debug ? formatDevLog(output.debug) : undefined;
@@ -96,6 +122,7 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
 
   const markdown = !showImages ? [] : images.map((image, index) => saved.find(item => item.index === index)?.markdown
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
+  if (markdown.length && saved.length) markdown.push(folderLine(folder.path));
   const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, permanentFiles: saved.filter(item => item.permanent).map(item => item.path), tempNote: !folder.permanent && saved.length > 0, aiSeesImages: blocks.length > 0 });
   const summary = {
     model: output.model,
@@ -122,7 +149,7 @@ function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFil
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (markdown.length) {
     lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具结果里的图片用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
-    if (markdown.length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
+    if (markdown.filter(line => line.startsWith('!')).length < imageCount) lines.push('- 部分图片无法保存或显示，请说明并附上结果中的 url。');
   } else lines.push(showImages ? '- 图片无法保存，也没有可用链接，请如实说明。' : '- showImages 已关闭：只把结果中的 url 告诉用户。');
   if (imageCount && !aiSeesImages) lines.push('- 本结果只有图片地址，你看不到图片内容：不要描述或评价图里画了什么；用户想让你检查图片时，请他把图片发给你，或在配置中开启 imagesToAI。');
   if (permanentFiles.length) lines.push(`- 图片已永久保存（saveToFolder 已开启），告诉用户保存位置：${permanentFiles.join('、')}`);
@@ -300,7 +327,7 @@ export async function presentVideoResult(output, { imagesToAI = false, saveToFol
       const frame = await saveRemote(task.lastFrameUrl, folder.path, `onethingai-${stamp}-2`, fetchImpl, 'image');
       summary.lastFrameUrl = task.lastFrameUrl;
       if (frame) {
-        if (inlineImageAllowed(frame.bytes, imagesToAI)) blocks.push({ type: 'image', data: frame.bytes.toString('base64'), mimeType: frame.mimeType });
+        { const block = imageDataBlock(await shownImage(frame), imagesToAI); if (block) blocks.push(block); }
         lines.push('- 尾帧图片：把这行也原样放进回复：', `![视频尾帧](${localMediaLink(frame.path)})`);
       }
     }

@@ -117,7 +117,7 @@ test('developerMode defaults to false and can be switched on by editing the file
   const { service, path } = setup(directory, { fetchImpl: async () => response({ data: [] }, 500) });
   await service.call('onethingai_setup', { openFile: false });
   await pasteKey(path, 'k');
-  await assert.rejects(service.call('onethingai_image', { prompt: 'cat' }), error => error.details === undefined);
+  await assert.rejects(service.call('onethingai_image', { prompt: 'cat' }), error => error.details?.request?.headers?.Authorization === '[REDACTED]');
   const raw = JSON.parse(await readFile(path, 'utf8'));
   raw.developerMode = true;
   await writeFile(path, JSON.stringify(raw));

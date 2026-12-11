@@ -51,7 +51,8 @@ test('default model, explicit override and bearer header work across all API end
   await service.call('onethingai_update_settings', { defaultModel: 'GIM3P4K' });
   const normal = await service.call('onethingai_image', { prompt: 'cat' });
   assert.equal(normal.model, 'GIM3P4K');
-  assert.equal(normal.debug, undefined);
+  // The exchange is always recorded (for the 24-hour call log), with the key hidden.
+  assert.equal(normal.debug?.request?.headers?.Authorization, '[REDACTED]');
   assert.equal(JSON.parse(requests[0].init.body).model, 'GIM3P4K');
   await service.call('onethingai_image', { model: 'OIM25FE', operation: 'edit', image: `data:image/png;base64,${Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]).toString('base64')}`, prompt: 'edit' });
   await service.call('onethingai_image', { model: 'doubao-seedream-5-5-261028', prompt: 'cat' });
@@ -74,7 +75,7 @@ test('Dev Mode toggles debugging and redacts JSON, raw echoes and base64', async
   assert.equal(JSON.stringify(result).includes(secret), false);
   assert.equal(JSON.stringify(result.debug).includes('base64-test-content'), false);
   await settings.update({ developerMode: false });
-  assert.equal((await service.call('onethingai_image', { prompt: 'cat' })).debug, undefined);
+  assert.equal((await service.call('onethingai_image', { prompt: 'cat' })).debug?.request?.headers?.Authorization, '[REDACTED]');
 });
 
 test('network/upstream error debugging never reveals the key', async t => {

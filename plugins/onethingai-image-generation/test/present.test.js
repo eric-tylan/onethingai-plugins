@@ -112,7 +112,7 @@ test('developer mode prints every request/response header and body after the res
   assert.match(content[0].text, /开发者模式已开启/);
 });
 
-test('developer mode prints the exchange for failures too; off means no log', async t => {
+test('developer mode prints the exchange for failures too; off keeps only a 24-hour call log', async t => {
   const settings = await setup(t, { developerMode: true });
   const failing = async () => api({ error: { message: 'quota exceeded', echoed: KEY } }, { status: 429, headers: { 'retry-after': '30' } });
   const service = createService({ settings, fetchImpl: failing });
@@ -126,7 +126,7 @@ test('developer mode prints the exchange for failures too; off means no log', as
   await assert.rejects(network.respond('onethingai_image', { prompt: 'cat' }), error => /网络错误/.test(error.content.at(-1).text) && /ECONNREFUSED/.test(error.content.at(-1).text));
 
   const quiet = await setup(t);
-  await assert.rejects(createService({ settings: quiet, fetchImpl: failing }).respond('onethingai_image', { prompt: 'cat' }), error => error.content.length === 1);
+  await assert.rejects(createService({ settings: quiet, fetchImpl: failing }).respond('onethingai_image', { prompt: 'cat' }), error => error.content.length === 2 && /24 小时后自动删除/.test(error.content[0].text) && !/开发者模式已开启/.test(error.content[0].text));
 });
 
 test('config file has showImages true by default and it can be changed in chat', async t => {

@@ -42,7 +42,12 @@ const manifest = json({
 // Claude, WorkBuddy and CodeBuddy all expand ${CLAUDE_PLUGIN_ROOT}. timeout (ms) covers video tasks,
 // which wait up to 4 minutes inside one tool call.
 const WORKBUDDY_MCP_DESCRIPTION = 'OneThingAI 多媒体生成：默认的出图、改图和生成视频工具（onethingai_image、onethingai_video），以及 OneThingAI 设置。';
-const mcp = json({ mcpServers: { onethingai: { type: 'stdio', command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 300000 } } });
+// Claude: ONETHINGAI_NODE (full path to node, e.g. set in ~/.claude/settings.json "env") overrides plain "node";
+// Claude Code expands ${VAR:-default} in MCP commands. Other hosts keep their own configuration below.
+const mcp = json({ mcpServers: { onethingai: { type: 'stdio', command: '${ONETHINGAI_NODE:-node}', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 300000 } } });
+// Claude only: Node finders and a SKILL.md section telling Claude what to do when the tools are missing.
+const claudeExtras = join(repo, 'claude-extras');
+const claudeSkill = Buffer.concat([readFileSync(join(source, 'skills', 'onethingai-media-generation', 'SKILL.md')), readFileSync(join(claudeExtras, 'SKILL-claude.md'))]);
 // WorkBuddy / CodeBuddy show Markdown images from plain paths, not file:// URLs (the server also detects them by name).
 // alwaysLoad true / defer_loading false: WorkBuddy / CodeBuddy defer MCP servers unless told otherwise, so a new
 // conversation's first turn would not see the tools; these make the first prompt wait for the server and load its tools.
@@ -83,6 +88,9 @@ const targets = [];
 targets.push({ label: 'claude/onethingai-media', root: join(repo, 'claude', 'onethingai-media'), files: pluginFiles('', [
   [join('.claude-plugin', 'plugin.json'), manifest],
   ['.mcp.json', mcp],
+  [join('skills', 'onethingai-media-generation', 'SKILL.md'), claudeSkill],
+  [join('skills', 'onethingai-media-generation', 'scripts', 'find-node.sh'), readFileSync(join(claudeExtras, 'find-node.sh'))],
+  [join('skills', 'onethingai-media-generation', 'scripts', 'find-node.ps1'), readFileSync(join(claudeExtras, 'find-node.ps1'))],
 ]) });
 
 if (workbuddyRepo) {

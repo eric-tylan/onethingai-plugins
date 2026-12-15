@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.10**
+**当前版本：0.9.11**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
@@ -153,6 +153,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.11 | 出图结果下载到一半连接中断时，日志保留 HTTP 状态、x-request-id 和中断原因，并提示图片很可能已生成并计费、不要自动重试；网络错误显示真实原因。Claude：停止工具调用会同时取消 OneThingAI 请求；Windows 生成缩小图失败时不再把几 MB 的原图塞进结果，改为给出文件路径；可用 `ONETHINGAI_NODE` 手动指定 node 路径，工具不可用时自动查找 Node.js，找不到就请用户安装或指定路径（Codex、DeepSeek Harness 的配置不变） |
 | 0.9.10 | 每次回复的最后都写出文件在电脑上的绝对路径（所有软件，不管是否开启开发者模式）；Claude 里不再放显示不了的本地图片链接，图片在工具结果里显示 |
 | 0.9.9 | 出图结果默认只给图片文件地址，不再附带图片数据（省 token，修复 DeepSeek Harness 等软件里大图导致的“MCP connection closed”）；新增 `imagesToAI` 设置，需要 AI 看图时再开启；Claude 系列软件仍附带图片数据（3.5 MB 以内），否则看不到图；视频尾帧同样处理；DeepSeek Harness 改用普通本地路径显示图片（Windows、Mac 都已确认）；超过 1 MB 的图在对话里显示缩小图（长边 1600 像素），下面附“打开原图所在文件夹”的链接 |
 | 0.9.8 | WorkBuddy / CodeBuddy 中出图结果不再附带整张图片数据（避免结果过大被丢弃），图片由软件按文件路径显示；不开开发者模式也保存完整请求与响应（24 小时），供 AI 自动纠错 |

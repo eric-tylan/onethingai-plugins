@@ -28,14 +28,14 @@ export function createOneThingAIPlugin({ credentialStore = new MemoryCredentialS
       if (registry?.registerTool) for (const tool of this.getTools()) await registry.registerTool(tool, (input) => this.execute(tool.model, tool.operation, input));
       return this;
     },
-    async execute(modelId, operation, input = {}) {
+    async execute(modelId, operation, input = {}, { signal } = {}) {
       modelId ??= config.defaultModel;
       if (!config.enabledModels.includes(modelId)) throw new Error(`模型未启用: ${modelId}`);
       const adapter = MODEL_MAP.get(modelId);
       if (!adapter) throw new Error(`不支持的模型: ${modelId}`);
       const request = adapter.buildRequest(operation, input, resolveEndpoints(config));
       const apiKey = await credentials.getApiKey();
-      return http.request(request, { apiKey, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse });
+      return http.request(request, { apiKey, developerMode: true, timeoutMs: config.requestTimeoutSeconds * 1000, parse: request.parse, signal });
     },
   };
 }

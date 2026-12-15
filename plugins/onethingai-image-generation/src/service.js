@@ -237,7 +237,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     catch (error) { throw videoFailure(error, ctx.key, [], ctx.config); }
   }
 
-  async function runImage(args) {
+  async function runImage(args, signal) {
     await settings.addMissingFields?.().catch(() => {});
     const config = await settings.read();
     const selectedModel = args.model ?? config.defaultModel;
@@ -250,13 +250,16 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
     const plugin = createOneThingAIPlugin({ fetchImpl });
     await plugin.configure({ ...config, apiKey: key });
     try {
-      const result = await plugin.execute(model, operation, input);
+      const result = await plugin.execute(model, operation, input, { signal });
       // Upstream output is untrusted and could echo credentials.
       return { config, output: redactSecretValues({ model: model ?? config.defaultModel, operation, ...result }, [key]) };
     } catch (error) {
       // Input problems found before sending carry no code; their message is already plain and safe.
       if (!error.code) throw new Error(redactSecretValues(error.message, [key]));
-      const safe = new Error(error.upstreamMessage ? `OneThingAI 请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}` : 'OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
+      const safe = new Error(error.upstreamMessage ? `OneThingAI 请求失败（HTTP ${error.status}）：${redactSecretValues(error.upstreamMessage, [key])}`
+        : error.code === 'CANCELLED' ? 'OneThingAI 请求已按用户要求取消。'
+        : error.interrupted ? `OneThingAI 已返回响应（HTTP ${error.status}），但下载结果时连接中断。图片很可能已生成并计费，只是没有收到；不要自动重试，先告诉用户并询问是否再试。`
+        : 'OneThingAI 请求失败，请检查模型参数、密钥权限和上游服务。');
       safe.code = error.code;
       safe.status = error.status;
       safe.brief = error.brief;
@@ -275,14 +278,14 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
       } catch { /* best effort */ }
     },
     /** MCP content for a tool call: images shown inline, dev-mode log appended. */
-    async respond(name, args = {}) {
+    async respond(name, args = {}, { signal } = {}) {
       try {
         if (name === 'onethingai_video' || name === 'onethingai_video_status') {
           const { config, output } = name === 'onethingai_video' ? await runVideo(args) : await runVideoStatus(args);
           return await presentVideoResult(output, { imagesToAI: config.imagesToAI, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, developerMode: config.developerMode, logDirectory: join(settings.directory, 'logs'), fetchImpl });
         }
         if (name !== 'onethingai_image') return [{ type: 'text', text: JSON.stringify(await this.call(name, args)) }];
-        const { config, output } = await runImage(args);
+        const { config, output } = await runImage(args, signal);
         return await presentImageResult(output, { showImages: config.showImages, imagesToAI: config.imagesToAI, developerMode: config.developerMode, saveToFolder: config.saveToFolder, saveFolder: config.saveFolder, tempFolder: config.tempFolder, logDirectory: join(settings.directory, 'logs'), fetchImpl });
       } catch (error) {
         const failure = new Error(error.message); Object.assign(failure, { code: error.code, status: error.status, details: error.details });

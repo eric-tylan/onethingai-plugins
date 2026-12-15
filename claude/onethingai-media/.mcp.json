@@ -2,7 +2,7 @@
   "mcpServers": {
     "onethingai": {
       "type": "stdio",
-      "command": "node",
+      "command": "${ONETHINGAI_NODE:-node}",
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/dist/server.cjs"
       ],

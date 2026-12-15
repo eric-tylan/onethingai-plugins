@@ -74,9 +74,17 @@ export function createDebugRecord({ request, response, error, timing } = {}, sec
       status: response.status, headers: sanitizeHeaders(response.headers), body: sanitizeDebug(response.body, options),
     },
     timing,
-    error: error ? { name: sanitizeText(error.name || 'Error'), message: sanitizeText(error.message || ''), details: sanitizeDebug(error.details) } : undefined,
+    error: error ? { name: sanitizeText(error.name || 'Error'), message: sanitizeText(error.message || ''), cause: causeText(error.cause), details: sanitizeDebug(error.details) } : undefined,
   };
   return redactSecretValues(record, secrets);
+}
+
+// The underlying reason Node's fetch hides behind "fetch failed" / "terminated", e.g. "UND_ERR_SOCKET: other side closed".
+// Not passed through sanitizeUrl: "ENOTFOUND: ..." would parse as a URL scheme and come back lowercased.
+function causeText(cause) {
+  if (!cause) return undefined;
+  const text = typeof cause === 'object' ? [cause.code, cause.message].filter(Boolean).join(': ') : String(cause);
+  return text ? text.replace(/Bearer\s+[^\s,;]+/gi, 'Bearer [REDACTED]').replace(/(token|api[-_]?key|secret|password)=([^&\s]+)/gi, '$1=[REDACTED]').slice(0, 300) : undefined;
 }
 
 export function redactSecretValues(value, secrets = []) {

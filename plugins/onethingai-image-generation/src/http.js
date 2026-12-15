@@ -31,7 +31,8 @@ export class HttpExecutor {
     if (!sdk && typeof fetchImpl !== 'function') throw new TypeError('需要可用的 fetch 或 SDK 请求执行器');
   }
 
-  async request(request, { apiKey, developerMode = false, timeoutMs = 120000, parse } = {}) {
+  // signal: optional AbortSignal from the host (the user stopped the tool call); combined with the timeout.
+  async request(request, { apiKey, developerMode = false, timeoutMs = 120000, parse, signal } = {}) {
     if (typeof apiKey !== 'string' || !apiKey.trim() || /[\r\n]/.test(apiKey)) throw new Error('未配置有效的 OneThingAI API 密钥');
     const headers = { ...(request.headers || {}), Authorization: `Bearer ${apiKey}` };
     const debugRequest = { url: request.url, method: request.method, headers, body: request.debugBody ?? request.body,
@@ -43,13 +44,23 @@ export class HttpExecutor {
     try {
       response = this.sdk?.request
         ? await this.sdk.request({ url: request.url, method: request.method, headers, body: request.body })
-        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: 'error', signal: AbortSignal.timeout(timeoutMs) });
+        : await this.fetchImpl(request.url, { method: request.method, headers, body: request.body, redirect: 'error', signal: withTimeout(signal, timeoutMs) });
       responseBody = await readBody(response);
     } catch (error) {
-      const debug = developerMode ? createDebugRecord({ request: debugRequest, error, timing: timing() }, [apiKey]) : undefined;
-      const wrapped = new Error('OneThingAI 请求失败');
-      wrapped.code = 'NETWORK_ERROR';
+      // When the headers already arrived, the upstream answered and the body download was cut off
+      // (Node fetch: "TypeError: terminated", cause UND_ERR_SOCKET). Keep status, headers and request ID:
+      // the job most likely ran and was billed, and the request ID is what OneThingAI support needs.
+      const partial = response ? { status: response.status, headers: headersToObject(response.headers), body: '[响应体下载中断，未收到完整内容]' } : undefined;
+      const debug = developerMode ? createDebugRecord({ request: debugRequest, response: partial, error, timing: timing() }, [apiKey]) : undefined;
+      const cancelled = Boolean(signal?.aborted);
+      const wrapped = new Error(cancelled ? 'OneThingAI 请求已取消' : 'OneThingAI 请求失败');
+      wrapped.code = cancelled ? 'CANCELLED' : 'NETWORK_ERROR';
       wrapped.details = developerMode ? debug : undefined;
+      if (partial && !cancelled) {
+        wrapped.interrupted = true;
+        wrapped.status = partial.status;
+        wrapped.brief = `${upstreamBrief(partial.status, partial.headers)} · 下载结果时连接中断`;
+      }
       throw wrapped;
     }
     let parsed = responseBody;
@@ -69,6 +80,12 @@ export class HttpExecutor {
     try { result = parse ? parse(parsed) : parsed; } catch (error) { if (developerMode && !error.details) error.details = debug; throw error; }
     return { result, debug, brief: upstreamBrief(response.status, responseInfo.headers, parsed) };
   }
+}
+
+function withTimeout(signal, timeoutMs) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  // AbortSignal.any needs Node 20.3+; on older Node the host signal is ignored, as before.
+  return signal && typeof AbortSignal.any === 'function' ? AbortSignal.any([timeout, signal]) : timeout;
 }
 
 async function readBody(response) {

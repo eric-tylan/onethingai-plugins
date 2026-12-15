@@ -120,7 +120,10 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
         }
         saved.push({ index, path, permanent: folder.permanent, markdown: `![OneThingAI 图片 ${index + 1}](${localMediaLink(shownPath)})` });
       } catch { /* not saved: the URL below is still given */ }
-      if (showImages) { const block = imageDataBlock(shown, imagesToAI); if (block) blocks.push(block); }
+      // Claude apps: when no preview could be made (Windows PowerShell slow or blocked), never send the full
+      // multi-megabyte original inline; big results make the host drop the connection. The path is given instead.
+      const previewMissing = shown === loaded && loaded.bytes.length > PREVIEW_SKIP_BYTES;
+      if (showImages && !(previewMissing && hostNeedsImageData())) { const block = imageDataBlock(shown, imagesToAI); if (block) blocks.push(block); }
     }
   }
   const fullLog = output.debug ? formatDevLog(output.debug) : undefined;
@@ -132,9 +135,11 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
     ?? (typeof image.url === 'string' && /^https:\/\//i.test(image.url) ? `![OneThingAI 图片 ${index + 1}](${image.url})` : undefined)).filter(Boolean);
   // Claude apps cannot show local files in a reply (broken image); they show the image data in the tool result.
   const shownInResult = hostNeedsImageData() && blocks.length > 0;
-  if (shownInResult) markdown.splice(0, markdown.length, ...markdown.filter(line => /\]\(https:\/\//.test(line)));
+  // Claude apps with nothing to show in the result: local file links would only be broken images there.
+  const notShown = hostNeedsImageData() && showImages && !blocks.length && saved.length > 0;
+  if (shownInResult || notShown) markdown.splice(0, markdown.length, ...markdown.filter(line => /\]\(https:\/\//.test(line)));
   else if (markdown.length && saved.length) markdown.push(folderLine(folder.path));
-  const instructions = replyInstructions({ markdown, showImages, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, savedPaths: saved.map(item => item.path), permanent: folder.permanent, shownInResult, aiSeesImages: blocks.length > 0 });
+  const instructions = replyInstructions({ markdown, showImages, notShown, imageCount: images.length, devLog, devLogFile, callLogFile: developerMode ? undefined : logFile, savedPaths: saved.map(item => item.path), permanent: folder.permanent, shownInResult, aiSeesImages: blocks.length > 0 });
   const summary = {
     model: output.model,
     operation: output.operation,
@@ -155,11 +160,14 @@ export async function presentImageResult(output, { showImages = true, imagesToAI
   return content;
 }
 
-function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFile, callLogFile, savedPaths = [], permanent = false, shownInResult = false, aiSeesImages = true }) {
+function replyInstructions({ markdown, showImages, notShown = false, imageCount, devLog, devLogFile, callLogFile, savedPaths = [], permanent = false, shownInResult = false, aiSeesImages = true }) {
   const lines = ['【回复要求｜请严格照做】'];
   if (!imageCount) lines.push('- 接口没有返回图片，如实告诉用户。');
   else if (shownInResult) {
     lines.push('- 图片已在工具结果里显示给用户。回复里不要放 Markdown 图片或本地文件链接（这里显示不了，只会出现坏图标）。');
+    if (markdown.length) lines.push('- 下面是网络链接，可以原样放进回复：', ...markdown);
+  } else if (notShown) {
+    lines.push('- 图片已生成并保存，但太大且无法生成预览，不能在对话里直接显示。告诉用户这一点，并给出下面的文件路径，请他在电脑上打开查看。不要放 Markdown 图片或本地文件链接（这里只会显示坏图标）。');
     if (markdown.length) lines.push('- 下面是网络链接，可以原样放进回复：', ...markdown);
   } else if (markdown.length) {
     lines.push(`- 用户只有在你的回复里看到下面的 Markdown 才能看到图片（工具结果里的图片用户看不到）。把下面每一行原样放进回复，单独成行，不要改写路径：`, ...markdown);
@@ -168,7 +176,7 @@ function replyInstructions({ markdown, showImages, imageCount, devLog, devLogFil
   if (imageCount && !aiSeesImages) lines.push('- 本结果只有图片地址，你看不到图片内容：不要描述或评价图里画了什么；用户想让你检查图片时，请他把图片发给你，或在配置中开启 imagesToAI。');
   if (devLog) lines.push('- 开发者模式已开启：在回复末尾，用一个代码块原样输出本结果最后一个文本块（“OneThingAI 开发者模式：请求与响应”），不要删减、改写或总结。' + (devLogFile ? `并附上日志文件：${pathToFileURL(devLogFile).href}` : ''));
   if (callLogFile) lines.push(selfCheckLine(callLogFile));
-  if (!shownInResult) lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
+  if (!shownInResult && !notShown) lines.push('- 不要声称图片“已显示在上方”，除非你已在回复中放入上面的 Markdown。');
   const pathsLine = savedPathsLine(savedPaths, permanent);
   if (pathsLine) lines.push(pathsLine);
   return lines.join('\n');
@@ -299,7 +307,9 @@ export function formatDevLog(debug = {}) {
     lines.push('响应体：', formatBody(response.body));
   }
   if (error) {
-    lines.push('', `✖ 网络错误${timing?.durationMs !== undefined ? `（耗时 ${timing.durationMs} ms）` : ''}：${error.name ?? 'Error'}: ${error.message ?? ''}`);
+    lines.push('', `✖ ${response ? '下载响应时连接中断' : '网络错误'}${timing?.durationMs !== undefined ? `（耗时 ${timing.durationMs} ms）` : ''}：${error.name ?? 'Error'}: ${error.message ?? ''}`);
+    if (error.cause) lines.push(`  原因：${error.cause}`);
+    if (response) lines.push('  上游已返回响应头，任务很可能已执行并计费；排查时把上面的 x-request-id 提供给 OneThingAI。');
   }
   lines.push('', '（Authorization 等密钥已隐藏；图片 base64 数据已省略。）');
   return lines.join('\n');

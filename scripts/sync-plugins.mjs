@@ -91,6 +91,8 @@ targets.push({ label: 'claude/onethingai-media', root: join(repo, 'claude', 'one
   [join('skills', 'onethingai-media-generation', 'SKILL.md'), claudeSkill],
   [join('skills', 'onethingai-media-generation', 'scripts', 'find-node.sh'), readFileSync(join(claudeExtras, 'find-node.sh'))],
   [join('skills', 'onethingai-media-generation', 'scripts', 'find-node.ps1'), readFileSync(join(claudeExtras, 'find-node.ps1'))],
+  [join('skills', 'onethingai-media-generation', 'scripts', 'diagnose.sh'), readFileSync(join(claudeExtras, 'diagnose.sh'))],
+  [join('skills', 'onethingai-media-generation', 'scripts', 'diagnose.ps1'), readFileSync(join(claudeExtras, 'diagnose.ps1'))],
 ]) });
 
 if (workbuddyRepo) {

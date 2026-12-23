@@ -2,7 +2,7 @@ import { chmod, mkdir, readFile, writeFile, rename, unlink, stat } from 'node:fs
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { ALL_MODEL_IDS, DEFAULT_CONFIG, DEFAULT_ENDPOINTS, LEGACY_KNOWN_MODELS, MODEL_IDS, MODEL_SUMMARIES, validateConfig } from './config.js';
+import { ALL_MODEL_IDS, DEFAULT_CONFIG, DEFAULT_ENDPOINTS, LEGACY_KNOWN_MODELS, MODEL_IDS, MODEL_SUMMARIES, MODEL_DISPLAY_NAMES, validateConfig } from './config.js';
 import { VIDEO_MODEL_SUMMARIES } from './video.js';
 import { defaultFolders } from './folders.js';
 
@@ -159,6 +159,8 @@ export class SettingsStore {
       defaultModel: config.defaultModel,
       enabledModels: config.enabledModels,
       availableModels: MODEL_SUMMARIES,
+      // Full names for what Claude tells the user ("可选模型：GPT Image 2.5 Flare（OIM25FE）…"); tools still take the codes.
+      modelNames: MODEL_DISPLAY_NAMES,
       defaultVideoModel: config.defaultVideoModel,
       enabledVideoModels: config.enabledVideoModels,
       availableVideoModels: VIDEO_MODEL_SUMMARIES,

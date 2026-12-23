@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.13**
+**当前版本：0.9.14**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
@@ -67,16 +67,24 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 ## 日常使用
 
-直接用平常的话说，提到 OneThingAI 或模型名即可，不需要 @ 插件：
+先选中插件，再用平常的话说要做什么。选中插件能保证这次一定由 OneThingAI 来做：
 
-- 用 OneThingAI 画一只在月光下跳舞的小猫，水彩风格
-- （附上图片）用 OneThingAI 在右下角加上浅灰色的 "AI GENERATED" 水印
-- 用 GIM3P4K 把这三张图融合成一张
-- 用 Seedream 生成一个透明背景的咖啡杯图标
-- 用 Seedance 生成一段 5 秒的视频，一只戴墨镜的猫在天台上跳舞
-- （附上图片）用 Seedance 把这张图做成视频，海浪慢慢拍打岩石
+- **Codex、ChatGPT 桌面应用**：在输入框输入 `@`，选 **OneThingAI 多媒体生成**
+- **Claude**（桌面应用或 Claude Code）：在输入框输入 `/`，选 **onethingai-media**
+- 其他应用：按它选中插件的方式选中 OneThingAI
 
-不用提 OneThingAI：画图、改图、做视频默认都只用本插件（`preferForAllImages` 默认开启）。想改回用软件自带的出图，就把它改成 `false`。
+例如（先输入 `@` 或 `/` 选中插件，再接着写）：
+
+- 画一只在月光下跳舞的小猫，水彩风格
+- （附上图片）在右下角加上浅灰色的 "AI GENERATED" 水印
+- 用 Gemini 3 Pro Image 4K（GIM3P4K）把这三张图融合成一张
+- 用豆包 Seedream 5.5 生成一个透明背景的咖啡杯图标
+- 用豆包 Seedance 生成一段 5 秒的视频，一只戴墨镜的猫在天台上跳舞
+- （附上图片）用豆包 Seedance 把这张图做成视频，海浪慢慢拍打岩石
+
+不说模型时用默认模型。插件支持的模型见上面的表格；实际可用以 OneThingAI 控制台的【模型广场】为准。
+
+没有选中插件时，画图、改图、做视频一般也会用本插件（`preferForAllImages` 默认开启），但不如选中插件可靠。想改回用软件自带的出图，就把它改成 `false`。
 
 视频可以说明清晰度、时长、画面比例（16:9、9:16、1:1 等）、是否要声音、是否加水印。
 
@@ -153,6 +161,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.14 | README：使用时先输入 `@`（Codex、ChatGPT）或 `/`（Claude）选中插件，再说要做什么；例子里的模型用全名。显示给用户的模型列表（“可选模型”等）用全名加代号，如 GPT Image 2.5 Flare（OIM25FE）：设置信息里新增 `modelNames`，DeepSeek Harness 设置页的模型选项和配置错误提示也用全名；请求和配置文件仍用代号 |
 | 0.9.13 | 所有工具：回复用用户的语言；提到模型用全名加代号（如 GPT Image 2.5 Flare（OIM25FE））；说“插件支持某模型”而不是“你可以用”，并加上“实际可用以 OneThingAI 控制台的【模型广场】为准。”Claude：插件连不上时分两步设置 Node.js——先写进 `~/.claude/settings.json` 的 `env`，重新打开后仍不行再设为系统环境变量（Windows `setx`，macOS `launchctl setenv`）；找 Node 时不再用 fnm 的临时路径（`fnm_multishells`，终端关掉就失效），改用真正的安装路径 |
 | 0.9.12 | Claude：插件工具无法启动时，Claude 运行自带的诊断脚本（Mac/Linux 用 diagnose.sh，Windows 用 diagnose.ps1），检查 Node.js、配置文件（`ONETHINGAI_CONFIG_DIR` 或 `~/.config/onethingai-plugin`）、试启动服务器、列出所有已安装的插件副本和 Claude 最新的 MCP 启动日志；默认搜索所有常见位置，用户指定文件夹时只搜索那里（只读，不显示密钥）。Codex、DeepSeek Harness 只有版本号变化 |
 | 0.9.11 | 出图结果下载到一半连接中断时，日志保留 HTTP 状态、x-request-id 和中断原因，并提示图片很可能已生成并计费、不要自动重试；网络错误显示真实原因。Claude：停止工具调用会同时取消 OneThingAI 请求；Windows 生成缩小图失败时不再把几 MB 的原图塞进结果，改为给出文件路径；可用 `ONETHINGAI_NODE` 手动指定 node 路径，工具不可用时自动查找 Node.js，找不到就请用户安装或指定路径（Codex、DeepSeek Harness 的配置不变） |

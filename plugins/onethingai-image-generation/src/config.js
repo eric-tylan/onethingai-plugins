@@ -27,6 +27,26 @@ export const MODEL_SUMMARIES = Object.freeze({
   [MODEL_IDS.SEEDREAM_55]: 'Seedream 5.5（豆包）：文本生成、参考图生成、透明背景、图层拆分、文字识别',
 });
 
+// What people read: full name with the code. Only for text shown to users; requests and config values keep the codes.
+export const MODEL_DISPLAY_NAMES = Object.freeze({
+  [MODEL_IDS.OIM25FE]: 'GPT Image 2.5 Flare（OIM25FE）',
+  [MODEL_IDS.OIM25SBT]: 'GPT Image 2.5 Sunburst（OIM25SBT）',
+  [MODEL_IDS.OIM2]: 'GPT Image 2（OIM2）',
+  [MODEL_IDS.GIM3P4K]: 'Gemini 3 Pro Image 4K（GIM3P4K）',
+  [MODEL_IDS.GIM3P]: 'Gemini 3 Pro Image（GIM3P）',
+  [MODEL_IDS.GIM31F4K]: 'Gemini 3.1 Flash Image 4K（GIM31F4K）',
+  [MODEL_IDS.GIM31F2K]: 'Gemini 3.1 Flash Image 2K（GIM31F2K）',
+  [MODEL_IDS.GIM31F]: 'Gemini 3.1 Flash Image（gemini-3.1-flash-image）',
+  [MODEL_IDS.SEEDREAM_55]: '豆包 Seedream 5.5（doubao-seedream-5-5-261028）',
+  'doubao-seedance-2-0-fast-260128': '豆包 Seedance 2.0 Fast（doubao-seedance-2-0-fast-260128）',
+  'doubao-seedance-2-0-260128': '豆包 Seedance 2.0（doubao-seedance-2-0-260128）',
+  'doubao-seedance-2-0-mini-260615': '豆包 Seedance 2.0 Mini（doubao-seedance-2-0-mini-260615）',
+  'doubao-seedance-2-5-260628': '豆包 Seedance 2.5（doubao-seedance-2-5-260628）',
+  'MiniMax-H3': 'MiniMax H3（MiniMax-H3）',
+  'wan3.0-video': '通义万相 Wan 3.0（wan3.0-video）',
+});
+export const displayName = (id) => MODEL_DISPLAY_NAMES[id] || id;
+
 export const DEFAULT_ENDPOINTS = Object.freeze({
   imageGenerations: '/v2/openai/images/generations',
   imageEdits: '/v2/openai/images/edits',
@@ -58,7 +78,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 });
 
 const ALL_MODELS = new Set(Object.values(MODEL_IDS));
-const MODEL_LIST = Object.values(MODEL_IDS).join('、');
+const MODEL_LIST = Object.values(MODEL_IDS).map(displayName).join('、');
 
 export function validateConfig(input = {}) {
   const config = {};
@@ -66,14 +86,14 @@ export function validateConfig(input = {}) {
   if (input.saveFolder === undefined && typeof input.imageDirectory === 'string') input = { ...input, saveFolder: input.imageDirectory };
   for (const key of Object.keys(DEFAULT_CONFIG)) config[key] = input[key] ?? DEFAULT_CONFIG[key];
   if (config.authorizationMethod !== 'bearer') throw new Error('authorizationMethod 目前只能是 "bearer"');
-  if (!Array.isArray(config.enabledModels) || !config.enabledModels.length) throw new Error(`enabledModels 至少要启用一个模型，可选值：${MODEL_LIST}`);
+  if (!Array.isArray(config.enabledModels) || !config.enabledModels.length) throw new Error(`enabledModels 至少要启用一个模型，可选值（填括号里的代号）：${MODEL_LIST}`);
   const unknown = config.enabledModels.filter((model) => !ALL_MODELS.has(model));
-  if (unknown.length) throw new Error(`enabledModels 中有不支持的模型：${unknown.join('、')}。可选值：${MODEL_LIST}`);
+  if (unknown.length) throw new Error(`enabledModels 中有不支持的模型：${unknown.join('、')}。可选值（填括号里的代号）：${MODEL_LIST}`);
   config.enabledModels = [...new Set(config.enabledModels)];
   if (!config.enabledModels.includes(config.defaultModel)) throw new Error(`defaultModel（${config.defaultModel}）必须是 enabledModels 中的一个`);
-  if (!Array.isArray(config.enabledVideoModels)) throw new Error(`enabledVideoModels 必须是列表（可以是空列表 [] 表示关闭视频），可选值：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
+  if (!Array.isArray(config.enabledVideoModels)) throw new Error(`enabledVideoModels 必须是列表（可以是空列表 [] 表示关闭视频），可选值（填括号里的代号）：${Object.values(VIDEO_MODEL_IDS).map(displayName).join('、')}`);
   const unknownVideo = config.enabledVideoModels.filter((model) => !Object.values(VIDEO_MODEL_IDS).includes(model));
-  if (unknownVideo.length) throw new Error(`enabledVideoModels 中有不支持的模型：${unknownVideo.join('、')}。可选值：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
+  if (unknownVideo.length) throw new Error(`enabledVideoModels 中有不支持的模型：${unknownVideo.join('、')}。可选值（填括号里的代号）：${Object.values(VIDEO_MODEL_IDS).map(displayName).join('、')}`);
   config.enabledVideoModels = [...new Set(config.enabledVideoModels)];
   if (!Object.values(VIDEO_MODEL_IDS).includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel 只能是：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
   if (config.enabledVideoModels.length && !config.enabledVideoModels.includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel（${config.defaultVideoModel}）必须是 enabledVideoModels 中的一个`);
@@ -126,7 +146,7 @@ export const CONFIG_SCHEMA = Object.freeze({
   description: '集成 OneThingAI 的图像与视频生成模型：文本生成图像、图像编辑、多参考图生成、透明背景、图层拆分、文字识别，以及 Seedance 视频生成。',
   fields: [
     { key: 'apiKey', label: 'API 密钥', type: 'secret', description: '写在本机配置文件 config.json 的 apiKey 字段（或由运行环境提供），不进入聊天或工具参数。' },
-    { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: value })) },
+    { key: 'defaultModel', label: '默认模型', type: 'select', options: Object.values(MODEL_IDS).map(value => ({ value, label: displayName(value) })) },
     { key: 'enabledModels', label: '可选模型', type: 'checkbox-group' },
     { key: 'showImages', label: '直接显示图片', type: 'boolean', description: '默认开启。生成的图片作为图片内容返回，在桌面应用中直接显示。' },
     { key: 'imagesToAI', label: '把图片发给 AI 看', type: 'boolean', description: '默认关闭：结果只给图片文件地址，省 token、不会因结果过大出错。开启后小于 3.5 MB 的图片也发给 AI，便于它看图检查；模型需支持看图。Claude 系列软件始终发送（否则看不到图）。' },

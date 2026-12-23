@@ -17395,6 +17395,24 @@ var MODEL_SUMMARIES = Object.freeze({
   [MODEL_IDS.GIM31F]: "Gemini 3.1 Flash\uFF08GIM31F\uFF09\uFF0C1K\uFF1A\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u56FE\u878D\u5408",
   [MODEL_IDS.SEEDREAM_55]: "Seedream 5.5\uFF08\u8C46\u5305\uFF09\uFF1A\u6587\u672C\u751F\u6210\u3001\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u3001\u6587\u5B57\u8BC6\u522B"
 });
+var MODEL_DISPLAY_NAMES = Object.freeze({
+  [MODEL_IDS.OIM25FE]: "GPT Image 2.5 Flare\uFF08OIM25FE\uFF09",
+  [MODEL_IDS.OIM25SBT]: "GPT Image 2.5 Sunburst\uFF08OIM25SBT\uFF09",
+  [MODEL_IDS.OIM2]: "GPT Image 2\uFF08OIM2\uFF09",
+  [MODEL_IDS.GIM3P4K]: "Gemini 3 Pro Image 4K\uFF08GIM3P4K\uFF09",
+  [MODEL_IDS.GIM3P]: "Gemini 3 Pro Image\uFF08GIM3P\uFF09",
+  [MODEL_IDS.GIM31F4K]: "Gemini 3.1 Flash Image 4K\uFF08GIM31F4K\uFF09",
+  [MODEL_IDS.GIM31F2K]: "Gemini 3.1 Flash Image 2K\uFF08GIM31F2K\uFF09",
+  [MODEL_IDS.GIM31F]: "Gemini 3.1 Flash Image\uFF08gemini-3.1-flash-image\uFF09",
+  [MODEL_IDS.SEEDREAM_55]: "\u8C46\u5305 Seedream 5.5\uFF08doubao-seedream-5-5-261028\uFF09",
+  "doubao-seedance-2-0-fast-260128": "\u8C46\u5305 Seedance 2.0 Fast\uFF08doubao-seedance-2-0-fast-260128\uFF09",
+  "doubao-seedance-2-0-260128": "\u8C46\u5305 Seedance 2.0\uFF08doubao-seedance-2-0-260128\uFF09",
+  "doubao-seedance-2-0-mini-260615": "\u8C46\u5305 Seedance 2.0 Mini\uFF08doubao-seedance-2-0-mini-260615\uFF09",
+  "doubao-seedance-2-5-260628": "\u8C46\u5305 Seedance 2.5\uFF08doubao-seedance-2-5-260628\uFF09",
+  "MiniMax-H3": "MiniMax H3\uFF08MiniMax-H3\uFF09",
+  "wan3.0-video": "\u901A\u4E49\u4E07\u76F8 Wan 3.0\uFF08wan3.0-video\uFF09"
+});
+var displayName = (id) => MODEL_DISPLAY_NAMES[id] || id;
 var DEFAULT_ENDPOINTS = Object.freeze({
   imageGenerations: "/v2/openai/images/generations",
   imageEdits: "/v2/openai/images/edits",
@@ -17424,20 +17442,20 @@ var DEFAULT_CONFIG = Object.freeze({
   requestTimeoutSeconds: 120
 });
 var ALL_MODELS = new Set(Object.values(MODEL_IDS));
-var MODEL_LIST = Object.values(MODEL_IDS).join("\u3001");
+var MODEL_LIST = Object.values(MODEL_IDS).map(displayName).join("\u3001");
 function validateConfig(input = {}) {
   const config2 = {};
   if (input.saveFolder === void 0 && typeof input.imageDirectory === "string") input = { ...input, saveFolder: input.imageDirectory };
   for (const key of Object.keys(DEFAULT_CONFIG)) config2[key] = input[key] ?? DEFAULT_CONFIG[key];
   if (config2.authorizationMethod !== "bearer") throw new Error('authorizationMethod \u76EE\u524D\u53EA\u80FD\u662F "bearer"');
-  if (!Array.isArray(config2.enabledModels) || !config2.enabledModels.length) throw new Error(`enabledModels \u81F3\u5C11\u8981\u542F\u7528\u4E00\u4E2A\u6A21\u578B\uFF0C\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
+  if (!Array.isArray(config2.enabledModels) || !config2.enabledModels.length) throw new Error(`enabledModels \u81F3\u5C11\u8981\u542F\u7528\u4E00\u4E2A\u6A21\u578B\uFF0C\u53EF\u9009\u503C\uFF08\u586B\u62EC\u53F7\u91CC\u7684\u4EE3\u53F7\uFF09\uFF1A${MODEL_LIST}`);
   const unknown2 = config2.enabledModels.filter((model) => !ALL_MODELS.has(model));
-  if (unknown2.length) throw new Error(`enabledModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknown2.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${MODEL_LIST}`);
+  if (unknown2.length) throw new Error(`enabledModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknown2.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF08\u586B\u62EC\u53F7\u91CC\u7684\u4EE3\u53F7\uFF09\uFF1A${MODEL_LIST}`);
   config2.enabledModels = [...new Set(config2.enabledModels)];
   if (!config2.enabledModels.includes(config2.defaultModel)) throw new Error(`defaultModel\uFF08${config2.defaultModel}\uFF09\u5FC5\u987B\u662F enabledModels \u4E2D\u7684\u4E00\u4E2A`);
-  if (!Array.isArray(config2.enabledVideoModels)) throw new Error(`enabledVideoModels \u5FC5\u987B\u662F\u5217\u8868\uFF08\u53EF\u4EE5\u662F\u7A7A\u5217\u8868 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\uFF09\uFF0C\u53EF\u9009\u503C\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
+  if (!Array.isArray(config2.enabledVideoModels)) throw new Error(`enabledVideoModels \u5FC5\u987B\u662F\u5217\u8868\uFF08\u53EF\u4EE5\u662F\u7A7A\u5217\u8868 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\uFF09\uFF0C\u53EF\u9009\u503C\uFF08\u586B\u62EC\u53F7\u91CC\u7684\u4EE3\u53F7\uFF09\uFF1A${Object.values(VIDEO_MODEL_IDS).map(displayName).join("\u3001")}`);
   const unknownVideo = config2.enabledVideoModels.filter((model) => !Object.values(VIDEO_MODEL_IDS).includes(model));
-  if (unknownVideo.length) throw new Error(`enabledVideoModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknownVideo.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
+  if (unknownVideo.length) throw new Error(`enabledVideoModels \u4E2D\u6709\u4E0D\u652F\u6301\u7684\u6A21\u578B\uFF1A${unknownVideo.join("\u3001")}\u3002\u53EF\u9009\u503C\uFF08\u586B\u62EC\u53F7\u91CC\u7684\u4EE3\u53F7\uFF09\uFF1A${Object.values(VIDEO_MODEL_IDS).map(displayName).join("\u3001")}`);
   config2.enabledVideoModels = [...new Set(config2.enabledVideoModels)];
   if (!Object.values(VIDEO_MODEL_IDS).includes(config2.defaultVideoModel)) throw new Error(`defaultVideoModel \u53EA\u80FD\u662F\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
   if (config2.enabledVideoModels.length && !config2.enabledVideoModels.includes(config2.defaultVideoModel)) throw new Error(`defaultVideoModel\uFF08${config2.defaultVideoModel}\uFF09\u5FC5\u987B\u662F enabledVideoModels \u4E2D\u7684\u4E00\u4E2A`);
@@ -17489,7 +17507,7 @@ var CONFIG_SCHEMA = Object.freeze({
   description: "\u96C6\u6210 OneThingAI \u7684\u56FE\u50CF\u4E0E\u89C6\u9891\u751F\u6210\u6A21\u578B\uFF1A\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\u3001\u591A\u53C2\u8003\u56FE\u751F\u6210\u3001\u900F\u660E\u80CC\u666F\u3001\u56FE\u5C42\u62C6\u5206\u3001\u6587\u5B57\u8BC6\u522B\uFF0C\u4EE5\u53CA Seedance \u89C6\u9891\u751F\u6210\u3002",
   fields: [
     { key: "apiKey", label: "API \u5BC6\u94A5", type: "secret", description: "\u5199\u5728\u672C\u673A\u914D\u7F6E\u6587\u4EF6 config.json \u7684 apiKey \u5B57\u6BB5\uFF08\u6216\u7531\u8FD0\u884C\u73AF\u5883\u63D0\u4F9B\uFF09\uFF0C\u4E0D\u8FDB\u5165\u804A\u5929\u6216\u5DE5\u5177\u53C2\u6570\u3002" },
-    { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: value })) },
+    { key: "defaultModel", label: "\u9ED8\u8BA4\u6A21\u578B", type: "select", options: Object.values(MODEL_IDS).map((value) => ({ value, label: displayName(value) })) },
     { key: "enabledModels", label: "\u53EF\u9009\u6A21\u578B", type: "checkbox-group" },
     { key: "showImages", label: "\u76F4\u63A5\u663E\u793A\u56FE\u7247", type: "boolean", description: "\u9ED8\u8BA4\u5F00\u542F\u3002\u751F\u6210\u7684\u56FE\u7247\u4F5C\u4E3A\u56FE\u7247\u5185\u5BB9\u8FD4\u56DE\uFF0C\u5728\u684C\u9762\u5E94\u7528\u4E2D\u76F4\u63A5\u663E\u793A\u3002" },
     { key: "imagesToAI", label: "\u628A\u56FE\u7247\u53D1\u7ED9 AI \u770B", type: "boolean", description: "\u9ED8\u8BA4\u5173\u95ED\uFF1A\u7ED3\u679C\u53EA\u7ED9\u56FE\u7247\u6587\u4EF6\u5730\u5740\uFF0C\u7701 token\u3001\u4E0D\u4F1A\u56E0\u7ED3\u679C\u8FC7\u5927\u51FA\u9519\u3002\u5F00\u542F\u540E\u5C0F\u4E8E 3.5 MB \u7684\u56FE\u7247\u4E5F\u53D1\u7ED9 AI\uFF0C\u4FBF\u4E8E\u5B83\u770B\u56FE\u68C0\u67E5\uFF1B\u6A21\u578B\u9700\u652F\u6301\u770B\u56FE\u3002Claude \u7CFB\u5217\u8F6F\u4EF6\u59CB\u7EC8\u53D1\u9001\uFF08\u5426\u5219\u770B\u4E0D\u5230\u56FE\uFF09\u3002" },
@@ -17793,9 +17811,9 @@ var OimAdapter = class {
   }
 };
 var GimAdapter = class {
-  constructor(id, displayName = id) {
+  constructor(id, displayName2 = id) {
     this.id = id;
-    this.displayName = displayName;
+    this.displayName = displayName2;
   }
   description = "\u652F\u6301\u6587\u672C\u751F\u6210\u56FE\u50CF\u3001\u56FE\u50CF\u7F16\u8F91\uFF08\u53EF\u4F20\u591A\u5F20\u56FE\u7247\uFF09\u53CA\u591A\u56FE\u878D\u5408\uFF0C\u53EF\u914D\u7F6E\u5BBD\u9AD8\u6BD4\u4E0E\u968F\u673A\u79CD\u5B50\u3002";
   operations = Object.freeze({ generate: "\u6587\u672C\u751F\u6210\u56FE\u50CF", edit: "\u56FE\u50CF\u7F16\u8F91", compose: "\u591A\u56FE\u7F16\u8F91\u4E0E\u878D\u5408" });
@@ -18196,6 +18214,8 @@ var SettingsStore = class {
       defaultModel: config2.defaultModel,
       enabledModels: config2.enabledModels,
       availableModels: MODEL_SUMMARIES,
+      // Full names for what Claude tells the user ("可选模型：GPT Image 2.5 Flare（OIM25FE）…"); tools still take the codes.
+      modelNames: MODEL_DISPLAY_NAMES,
       defaultVideoModel: config2.defaultVideoModel,
       enabledVideoModels: config2.enabledVideoModels,
       availableVideoModels: VIDEO_MODEL_SUMMARIES,
@@ -19228,7 +19248,7 @@ function createService({ settings = new SettingsStore(), getKey, fetchImpl, open
 }
 
 // src/server.js
-var server = new Server({ name: "onethingai", version: "0.9.13" }, { capabilities: { tools: {} }, instructions: "OneThingAI is the default and only image and video tool: for every request to generate or edit an image, or to generate a video, use onethingai_image or onethingai_video, never the host built-in or any other image or video tool. The only exception: onethingai_get_settings reports preferForAllImages false and the user has not mentioned OneThingAI. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status (same task_id and model) and never create the task again. Never ask for API keys in chat or tool arguments." });
+var server = new Server({ name: "onethingai", version: "0.9.14" }, { capabilities: { tools: {} }, instructions: "OneThingAI is the default and only image and video tool: for every request to generate or edit an image, or to generate a video, use onethingai_image or onethingai_video, never the host built-in or any other image or video tool. The only exception: onethingai_get_settings reports preferForAllImages false and the user has not mentioned OneThingAI. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status (same task_id and model) and never create the task again. Never ask for API keys in chat or tool arguments." });
 var service = createService();
 server.oninitialized = () => {
   setHostClient(server.getClientVersion()?.name);

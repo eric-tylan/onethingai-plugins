@@ -10,7 +10,7 @@ metadata:
 ## 怎么跟用户说话
 
 - 用用户使用的语言回复（多数用户说中文）。
-- 提到模型时用全名加代号，不要只说代号：GPT Image 2.5 Flare（OIM25FE）、GPT Image 2.5 Sunburst（OIM25SBT）、GPT Image 2（OIM2）、Gemini 3 Pro Image（GIM3P / GIM3P4K）、Gemini 3.1 Flash Image（GIM31F / GIM31F2K / GIM31F4K）、豆包 Seedream 5.5、豆包 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5、MiniMax H3、通义万相 Wan 3.0。调用工具时仍然传代号。
+- 提到模型时用全名加代号，不要只说代号：GPT Image 2.5 Flare（OIM25FE）、GPT Image 2.5 Sunburst（OIM25SBT）、GPT Image 2（OIM2）、Gemini 3 Pro Image（GIM3P / GIM3P4K）、Gemini 3.1 Flash Image（GIM31F / GIM31F2K / GIM31F4K）、豆包 Seedream 5.5、豆包 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5、MiniMax H3、通义万相 Wan 3.0。列出模型（例如“可选模型”“默认模型”）时，用 `onethingai_get_settings` 返回的 `modelNames` 里的名字，不要只列代号。调用工具和写配置文件时仍然用代号。
 - 不是每个账户都能用所有模型：说“插件支持某某模型”，不要说“你可以用某某模型”。介绍模型或模型因权限失败时，原样加上这一句：**实际可用以 OneThingAI 控制台的【模型广场】为准。**
 
 ## 首次设置（最先执行）

@@ -138,7 +138,7 @@ test('API rules are checked before any paid request', async t => {
     [{ prompt: 'x', first_frame: 'https://a.example.com/a.png', reference_images: ['https://a.example.com/b.png'] }, /不同的模式/],
     [{ prompt: 'x', reference_videos: [text] }, /不是支持的视频格式/],
     [{ prompt: 'x', reference_audios: ['http://insecure.example.com/a.mp3'] }, /https/],
-    [{ prompt: 'x', wait_seconds: 999 }, /0 到 280/],
+    [{ prompt: 'x', wait_seconds: 999 }, /0 到 360/],
   ];
   for (const [args, message] of cases) await assert.rejects(service.respond('onethingai_video', args), e => message.test(e.message), JSON.stringify(args));
   assert.equal(calls.length, 0);
@@ -170,10 +170,30 @@ test('video can be turned off; older config files gain the video settings', asyn
   const upgraded = JSON.parse(await readFile(settings.path, 'utf8'));
   assert.equal(upgraded.enabledVideoModels.length, 6, 'new video models are switched on');
   assert.equal(upgraded.defaultVideoModel, 'doubao-seedance-2-0-fast-260128');
-  assert.equal(upgraded.videoWaitSeconds, 240);
+  assert.equal(upgraded.videoWaitSeconds, 360);
   assert.equal(upgraded.endpoints.videoTasks, '/api/v3/contents/generations/tasks');
   assert.equal(upgraded.apiKey, 'keep-this-key');
   assert.equal(upgraded.saveFolder, defaultFolders().saveFolder);
+});
+
+test('files still on the old waits (120 / 240 seconds) move to 360; other values stay', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'onethingai-waits-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const settings = new SettingsStore(directory);
+  await settings.ensure();
+  const current = JSON.parse(await readFile(settings.path, 'utf8'));
+  await writeFile(settings.path, JSON.stringify({ ...current, apiKey: 'keep-this-key', requestTimeoutSeconds: 120, videoWaitSeconds: 240 }));
+  await createService({ settings }).call('onethingai_get_settings');
+  let file = JSON.parse(await readFile(settings.path, 'utf8'));
+  assert.equal(file.requestTimeoutSeconds, 360);
+  assert.equal(file.videoWaitSeconds, 360);
+  assert.equal(file.apiKey, 'keep-this-key');
+
+  await writeFile(settings.path, JSON.stringify({ ...file, requestTimeoutSeconds: 500, videoWaitSeconds: 100 }));
+  await createService({ settings }).call('onethingai_get_settings');
+  file = JSON.parse(await readFile(settings.path, 'utf8'));
+  assert.equal(file.requestTimeoutSeconds, 500);
+  assert.equal(file.videoWaitSeconds, 100);
 });
 
 test('the three video tools are listed', () => {

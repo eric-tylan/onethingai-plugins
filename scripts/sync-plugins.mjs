@@ -39,19 +39,19 @@ const manifest = json({
   homepage: 'https://github.com/eric-tylan/onethingai-plugins',
   keywords: ['onethingai', 'image', 'video', 'seedream', 'seedance'],
 });
-// Claude, WorkBuddy and CodeBuddy all expand ${CLAUDE_PLUGIN_ROOT}. timeout (ms) covers video tasks,
-// which wait up to 4 minutes inside one tool call.
+// Claude, WorkBuddy and CodeBuddy all expand ${CLAUDE_PLUGIN_ROOT}. timeout (ms) covers one call:
+// a request of up to 6 minutes (requestTimeoutSeconds) plus a video wait of up to 6 more.
 const WORKBUDDY_MCP_DESCRIPTION = 'OneThingAI 多媒体生成：默认的出图、改图和生成视频工具（onethingai_image、onethingai_video），以及 OneThingAI 设置。';
 // Claude: ONETHINGAI_NODE (full path to node, e.g. set in ~/.claude/settings.json "env") overrides plain "node";
 // Claude Code expands ${VAR:-default} in MCP commands. Other hosts keep their own configuration below.
-const mcp = json({ mcpServers: { onethingai: { type: 'stdio', command: '${ONETHINGAI_NODE:-node}', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 300000 } } });
+const mcp = json({ mcpServers: { onethingai: { type: 'stdio', command: '${ONETHINGAI_NODE:-node}', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], timeout: 900000 } } });
 // Claude only: Node finders and a SKILL.md section telling Claude what to do when the tools are missing.
 const claudeExtras = join(repo, 'claude-extras');
 const claudeSkill = Buffer.concat([readFileSync(join(source, 'skills', 'onethingai-media-generation', 'SKILL.md')), readFileSync(join(claudeExtras, 'SKILL-claude.md'))]);
 // WorkBuddy / CodeBuddy show Markdown images from plain paths, not file:// URLs (the server also detects them by name).
 // alwaysLoad true / defer_loading false: WorkBuddy / CodeBuddy defer MCP servers unless told otherwise, so a new
 // conversation's first turn would not see the tools; these make the first prompt wait for the server and load its tools.
-const mcpWorkBuddy = json({ mcpServers: { onethingai: { type: 'stdio', description: WORKBUDDY_MCP_DESCRIPTION, command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], env: { ONETHINGAI_IMAGE_LINKS: 'path' }, alwaysLoad: true, defer_loading: false, timeout: 300000 } } });
+const mcpWorkBuddy = json({ mcpServers: { onethingai: { type: 'stdio', description: WORKBUDDY_MCP_DESCRIPTION, command: 'node', args: ['${CLAUDE_PLUGIN_ROOT}/dist/server.cjs'], env: { ONETHINGAI_IMAGE_LINKS: 'path' }, alwaysLoad: true, defer_loading: false, timeout: 900000 } } });
 
 const pluginFiles = (prefix, extra) => {
   const files = new Map();

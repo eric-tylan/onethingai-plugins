@@ -62,10 +62,10 @@ export const TOOL_DEFINITIONS = [
       enable_thinking: { type: 'boolean', description: 'Wan 3.0：是否启用思考。' },
       prompt_extend: { type: 'boolean', description: 'Wan 3.0：是否智能改写提示词。' },
       safety_identifier: { type: 'string', description: '终端用户标识（建议哈希值），协助安全检测。' },
-      wait_seconds: { type: 'integer', minimum: 0, maximum: 280, description: '本次最多等待多少秒，默认用配置中的 videoWaitSeconds。' },
+      wait_seconds: { type: 'integer', minimum: 0, maximum: 360, description: '本次最多等待多少秒，默认用配置中的 videoWaitSeconds。' },
     }, additionalProperties: false,
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-  { name: 'onethingai_video_status', description: '查询 OneThingAI 视频任务。最多等待 wait_seconds 秒（默认 videoWaitSeconds）；完成后下载视频并返回链接。查询不会重复计费。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '创建任务时用的视频模型（必须相同）；省略时用 defaultVideoModel。' }, wait_seconds: { type: 'integer', minimum: 0, maximum: 280 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
+  { name: 'onethingai_video_status', description: '查询 OneThingAI 视频任务。最多等待 wait_seconds 秒（默认 videoWaitSeconds）；完成后下载视频并返回链接。查询不会重复计费。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '创建任务时用的视频模型（必须相同）；省略时用 defaultVideoModel。' }, wait_seconds: { type: 'integer', minimum: 0, maximum: 360 } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
   { name: 'onethingai_video_cancel', description: '取消仍在排队（queued）的 OneThingAI 视频任务；正在生成（running）的任务不能取消，Wan 3.0 不支持取消。只在用户明确要求取消时调用。', inputSchema: { type: 'object', properties: { task_id: { type: 'string', minLength: 1 }, model: { type: 'string', enum: Object.values(VIDEO_MODEL_IDS), description: '创建任务时用的视频模型；省略时用 defaultVideoModel。' } }, required: ['task_id'], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } },
 ];
 
@@ -174,7 +174,7 @@ export function createService({ settings = new SettingsStore(), getKey, fetchImp
 
   function waitFrom(args, config) {
     const value = args.wait_seconds ?? config.videoWaitSeconds;
-    if (!Number.isInteger(value) || value < 0 || value > 280) throw new Error('wait_seconds 必须是 0 到 280 之间的整数');
+    if (!Number.isInteger(value) || value < 0 || value > 360) throw new Error('wait_seconds 必须是 0 到 360 之间的整数');
     return value;
   }
 

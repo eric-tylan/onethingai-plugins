@@ -1,6 +1,6 @@
 # OneThingAI 多媒体生成插件
 
-**当前版本：0.9.14**
+**当前版本：0.9.15**
 
 用一句话通过 OneThingAI 生成图片、修改图片、生成视频。支持 Codex、ChatGPT 桌面应用（Work 模式）、Claude、DeepSeek Harness（dsh）和 WorkBuddy。插件在你自己的电脑上运行，同一台电脑上的各个应用共用同一份配置和 API Key。
 
@@ -89,7 +89,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 视频可以说明清晰度、时长、画面比例（16:9、9:16、1:1 等）、是否要声音、是否加水印。
 
 **关于视频**
-- 通常要几分钟。插件最多等约 4 分钟，完成后给出本机播放链接和"下载视频"链接。
+- 通常要几分钟。插件最多等约 6 分钟，完成后给出本机播放链接和"下载视频"链接。
 - 没等到的话，稍后说"继续查询"即可，不会重新生成，也不会重复收费。
 - 还在排队的任务可以取消，已经开始生成的不能取消。
 - 本机视频、音频素材最大 50 MB，更大的请用网络链接。
@@ -120,7 +120,8 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 | `enabledModels` | 全部 | 允许使用的图片模型 |
 | `defaultVideoModel` | Seedance 2.0 Fast | 默认视频模型 |
 | `enabledVideoModels` | 全部 | 允许使用的视频模型，`[]` 表示关闭视频 |
-| `videoWaitSeconds` | `240` | 视频最多等待的秒数（0–280） |
+| `videoWaitSeconds` | `360` | 视频最多等待的秒数（0–360）。等不到也没关系，稍后可以继续查询 |
+| `requestTimeoutSeconds` | `360` | 每次请求最多等待的秒数（5–600）。图片是一次性返回的，超时就拿不回来，生成 4K 等大图时可以再调大 |
 | `showImages` | `true` | 在对话中显示图片 |
 | `imagesToAI` | `false` | 是否把图片也发给 AI 看（小于 3.5 MB；模型需支持看图）。默认只给图片地址，省 token、不会因结果过大出错。Claude 系列软件始终发送 |
 | `saveToFolder` | `false` | 永久保存图片和视频 |
@@ -161,6 +162,7 @@ API Key 在 OneThingAI 控制台的密钥管理页面获取。**不要把 API Ke
 
 | 版本 | 更新内容 |
 | --- | --- |
+| 0.9.15 | 请求超时 `requestTimeoutSeconds` 默认从 120 秒改为 360 秒（4K 等大图常常 120 秒内传不完；图片是一次性返回的，超时就拿不回来）；视频等待 `videoWaitSeconds` 默认从 240 秒改为 360 秒，上限从 280 改为 360。配置文件里还是旧默认值（120 / 240）的自动改成 360，自己改过的不动。Claude、WorkBuddy 和 DeepSeek Harness 的单次工具调用上限从 5 分钟改为 15 分钟 |
 | 0.9.14 | README：使用时先输入 `@`（Codex、ChatGPT）或 `/`（Claude）选中插件，再说要做什么；例子里的模型用全名。显示给用户的模型列表（“可选模型”等）用全名加代号，如 GPT Image 2.5 Flare（OIM25FE）：设置信息里新增 `modelNames`，DeepSeek Harness 设置页的模型选项和配置错误提示也用全名；请求和配置文件仍用代号 |
 | 0.9.13 | 所有工具：回复用用户的语言；提到模型用全名加代号（如 GPT Image 2.5 Flare（OIM25FE））；说“插件支持某模型”而不是“你可以用”，并加上“实际可用以 OneThingAI 控制台的【模型广场】为准。”Claude：插件连不上时分两步设置 Node.js——先写进 `~/.claude/settings.json` 的 `env`，重新打开后仍不行再设为系统环境变量（Windows `setx`，macOS `launchctl setenv`）；找 Node 时不再用 fnm 的临时路径（`fnm_multishells`，终端关掉就失效），改用真正的安装路径 |
 | 0.9.12 | Claude：插件工具无法启动时，Claude 运行自带的诊断脚本（Mac/Linux 用 diagnose.sh，Windows 用 diagnose.ps1），检查 Node.js、配置文件（`ONETHINGAI_CONFIG_DIR` 或 `~/.config/onethingai-plugin`）、试启动服务器、列出所有已安装的插件副本和 Claude 最新的 MCP 启动日志；默认搜索所有常见位置，用户指定文件夹时只搜索那里（只读，不显示密钥）。Codex、DeepSeek Harness 只有版本号变化 |

@@ -63,7 +63,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   enabledModels: Object.freeze(Object.values(MODEL_IDS)),
   defaultVideoModel: VIDEO_MODEL_IDS.SEEDANCE_20_FAST,
   enabledVideoModels: Object.freeze(Object.values(VIDEO_MODEL_IDS)),
-  videoWaitSeconds: 240,
+  videoWaitSeconds: 360,
   showImages: true,
   imagesToAI: false,
   saveToFolder: false,
@@ -74,7 +74,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   authorizationMethod: 'bearer',
   baseUrl: 'https://api-model.onethingai.com',
   endpoints: DEFAULT_ENDPOINTS,
-  requestTimeoutSeconds: 120,
+  requestTimeoutSeconds: 360,
 });
 
 const ALL_MODELS = new Set(Object.values(MODEL_IDS));
@@ -98,7 +98,7 @@ export function validateConfig(input = {}) {
   if (!Object.values(VIDEO_MODEL_IDS).includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel 只能是：${Object.values(VIDEO_MODEL_IDS).join('、')}`);
   if (config.enabledVideoModels.length && !config.enabledVideoModels.includes(config.defaultVideoModel)) throw new Error(`defaultVideoModel（${config.defaultVideoModel}）必须是 enabledVideoModels 中的一个`);
   const wait = config.videoWaitSeconds;
-  if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error('videoWaitSeconds 必须是 0 到 280 之间的整数（秒）');
+  if (typeof wait !== 'number' || !Number.isInteger(wait) || wait < 0 || wait > 360) throw new Error('videoWaitSeconds 必须是 0 到 360 之间的整数（秒）');
   for (const key of ['showImages', 'imagesToAI', 'saveToFolder', 'developerMode', 'preferForAllImages']) {
     if (typeof config[key] !== 'boolean') throw new Error(`${key} 只能是 true 或 false（不要加引号）`);
   }

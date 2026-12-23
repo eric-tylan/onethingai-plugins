@@ -12,7 +12,10 @@ const LEGACY_KEY_FILE = 'api-key';
 const POSIX = process.platform !== 'win32';
 const SETTING_KEYS = ['showImages', 'imagesToAI', 'saveToFolder', 'saveFolder', 'tempFolder', 'developerMode', 'enabledVideoModels', 'videoWaitSeconds', 'defaultVideoModel', 'knownModels'];
 // True when an older file lacks fields or endpoints this version adds.
-const needsUpgrade = (raw) => SETTING_KEYS.some(key => !(key in raw)) || (Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some(id => !raw.knownModels.includes(id))) || (raw.endpoints && typeof raw.endpoints === 'object' && Object.keys(DEFAULT_ENDPOINTS).some(key => !(key in raw.endpoints)));
+// 0.9.15 raised the defaults; files still on the old defaults (120 / 240 seconds) move to the new ones.
+const OLD_DEFAULT_WAITS = Object.freeze({ requestTimeoutSeconds: 120, videoWaitSeconds: 240 });
+const onOldDefaults = (raw) => Object.entries(OLD_DEFAULT_WAITS).some(([key, value]) => raw[key] === value);
+const needsUpgrade = (raw) => onOldDefaults(raw) || SETTING_KEYS.some(key => !(key in raw)) || (Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some(id => !raw.knownModels.includes(id))) || (raw.endpoints && typeof raw.endpoints === 'object' && Object.keys(DEFAULT_ENDPOINTS).some(key => !(key in raw.endpoints)));
 
 const CONFIG_NOTES = Object.freeze([
   '这是 OneThingAI 图像插件的配置文件。改完保存即可，下次使用时自动生效，无需重启。',
@@ -25,11 +28,12 @@ const CONFIG_NOTES = Object.freeze([
   'defaultVideoModel：生成视频时默认使用的模型，必须是 enabledVideoModels 中的一个。',
   'enabledVideoModels：允许使用的视频模型，可选值见 availableVideoModels；改成 [] 表示关闭视频生成。',
   'knownModels：插件记录的已知模型，用于以后自动启用新模型，请勿修改。',
-  'videoWaitSeconds：生成视频时最多等待多少秒（0–280，默认 240）；超时后可以稍后继续查询，任务不会丢失。',
+  'videoWaitSeconds：生成视频时最多等待多少秒（0–360，默认 360）；超时后可以稍后继续查询，任务不会丢失。',
   'saveFolder / tempFolder：永久保存和临时存放的文件夹，已按本机系统填好默认值，可改成其他完整路径。路径最好只用英文、不含空格，否则桌面应用可能无法显示图片。',
   'developerMode：默认 false。改成 true（不加引号）后，每次调用后都会打印完整的请求/响应头和请求/响应体（密钥隐藏、图片数据省略）。',
   'preferForAllImages：默认 true，所有图片和视频请求都只用本插件；改成 false 后，只在提到 OneThingAI 时才使用。',
-  'baseUrl、endpoints、requestTimeoutSeconds：OneThingAI 接口地址与超时，一般不需要修改。',
+  'requestTimeoutSeconds：每次请求最多等待多少秒（5–600，默认 360）。图片是一次性返回的，超时后拿不回来，所以生成大图（如 4K）时宁可设长一些。',
+  'baseUrl、endpoints：OneThingAI 接口地址，一般不需要修改。',
 ]);
 
 export function dataDirectory(env = process.env) {
@@ -88,6 +92,7 @@ export class SettingsStore {
       const added = ALL_MODEL_IDS.filter(id => !known.includes(id));
       const imageIds = Object.values(MODEL_IDS);
       const upgraded = { ...raw };
+      for (const [key, value] of Object.entries(OLD_DEFAULT_WAITS)) if (raw[key] === value) upgraded[key] = DEFAULT_CONFIG[key];
       if (Array.isArray(raw.enabledModels)) upgraded.enabledModels = [...raw.enabledModels, ...added.filter(id => imageIds.includes(id) && !raw.enabledModels.includes(id))];
       if (Array.isArray(raw.enabledVideoModels)) upgraded.enabledVideoModels = [...raw.enabledVideoModels, ...added.filter(id => !imageIds.includes(id) && !raw.enabledVideoModels.includes(id))];
       let config;

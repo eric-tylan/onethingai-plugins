@@ -6,7 +6,7 @@
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/dist/server.cjs"
       ],
-      "timeout": 300000
+      "timeout": 900000
     }
   }
 }

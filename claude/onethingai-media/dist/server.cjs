@@ -17428,7 +17428,7 @@ var DEFAULT_CONFIG = Object.freeze({
   enabledModels: Object.freeze(Object.values(MODEL_IDS)),
   defaultVideoModel: VIDEO_MODEL_IDS.SEEDANCE_20_FAST,
   enabledVideoModels: Object.freeze(Object.values(VIDEO_MODEL_IDS)),
-  videoWaitSeconds: 240,
+  videoWaitSeconds: 360,
   showImages: true,
   imagesToAI: false,
   saveToFolder: false,
@@ -17439,7 +17439,7 @@ var DEFAULT_CONFIG = Object.freeze({
   authorizationMethod: "bearer",
   baseUrl: "https://api-model.onethingai.com",
   endpoints: DEFAULT_ENDPOINTS,
-  requestTimeoutSeconds: 120
+  requestTimeoutSeconds: 360
 });
 var ALL_MODELS = new Set(Object.values(MODEL_IDS));
 var MODEL_LIST = Object.values(MODEL_IDS).map(displayName).join("\u3001");
@@ -17460,7 +17460,7 @@ function validateConfig(input = {}) {
   if (!Object.values(VIDEO_MODEL_IDS).includes(config2.defaultVideoModel)) throw new Error(`defaultVideoModel \u53EA\u80FD\u662F\uFF1A${Object.values(VIDEO_MODEL_IDS).join("\u3001")}`);
   if (config2.enabledVideoModels.length && !config2.enabledVideoModels.includes(config2.defaultVideoModel)) throw new Error(`defaultVideoModel\uFF08${config2.defaultVideoModel}\uFF09\u5FC5\u987B\u662F enabledVideoModels \u4E2D\u7684\u4E00\u4E2A`);
   const wait = config2.videoWaitSeconds;
-  if (typeof wait !== "number" || !Number.isInteger(wait) || wait < 0 || wait > 280) throw new Error("videoWaitSeconds \u5FC5\u987B\u662F 0 \u5230 280 \u4E4B\u95F4\u7684\u6574\u6570\uFF08\u79D2\uFF09");
+  if (typeof wait !== "number" || !Number.isInteger(wait) || wait < 0 || wait > 360) throw new Error("videoWaitSeconds \u5FC5\u987B\u662F 0 \u5230 360 \u4E4B\u95F4\u7684\u6574\u6570\uFF08\u79D2\uFF09");
   for (const key of ["showImages", "imagesToAI", "saveToFolder", "developerMode", "preferForAllImages"]) {
     if (typeof config2[key] !== "boolean") throw new Error(`${key} \u53EA\u80FD\u662F true \u6216 false\uFF08\u4E0D\u8981\u52A0\u5F15\u53F7\uFF09`);
   }
@@ -18060,7 +18060,9 @@ var LEGACY_SETTINGS_FILE = "settings.json";
 var LEGACY_KEY_FILE = "api-key";
 var POSIX = process.platform !== "win32";
 var SETTING_KEYS = ["showImages", "imagesToAI", "saveToFolder", "saveFolder", "tempFolder", "developerMode", "enabledVideoModels", "videoWaitSeconds", "defaultVideoModel", "knownModels"];
-var needsUpgrade = (raw) => SETTING_KEYS.some((key) => !(key in raw)) || Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some((id) => !raw.knownModels.includes(id)) || raw.endpoints && typeof raw.endpoints === "object" && Object.keys(DEFAULT_ENDPOINTS).some((key) => !(key in raw.endpoints));
+var OLD_DEFAULT_WAITS = Object.freeze({ requestTimeoutSeconds: 120, videoWaitSeconds: 240 });
+var onOldDefaults = (raw) => Object.entries(OLD_DEFAULT_WAITS).some(([key, value]) => raw[key] === value);
+var needsUpgrade = (raw) => onOldDefaults(raw) || SETTING_KEYS.some((key) => !(key in raw)) || Array.isArray(raw.knownModels) && ALL_MODEL_IDS.some((id) => !raw.knownModels.includes(id)) || raw.endpoints && typeof raw.endpoints === "object" && Object.keys(DEFAULT_ENDPOINTS).some((key) => !(key in raw.endpoints));
 var CONFIG_NOTES = Object.freeze([
   "\u8FD9\u662F OneThingAI \u56FE\u50CF\u63D2\u4EF6\u7684\u914D\u7F6E\u6587\u4EF6\u3002\u6539\u5B8C\u4FDD\u5B58\u5373\u53EF\uFF0C\u4E0B\u6B21\u4F7F\u7528\u65F6\u81EA\u52A8\u751F\u6548\uFF0C\u65E0\u9700\u91CD\u542F\u3002",
   "apiKey\uFF1A\u5728\u4E24\u4E2A\u82F1\u6587\u5F15\u53F7\u4E4B\u95F4\u7C98\u8D34\u4F60\u7684 OneThingAI API Key\uFF08\u53EA\u8981\u5BC6\u94A5\u672C\u8EAB\uFF0C\u4E0D\u8981\u52A0 Bearer\uFF09\u3002\u4E0D\u8981\u628A\u5BC6\u94A5\u53D1\u5230\u804A\u5929\u91CC\u3002",
@@ -18072,11 +18074,12 @@ var CONFIG_NOTES = Object.freeze([
   "defaultVideoModel\uFF1A\u751F\u6210\u89C6\u9891\u65F6\u9ED8\u8BA4\u4F7F\u7528\u7684\u6A21\u578B\uFF0C\u5FC5\u987B\u662F enabledVideoModels \u4E2D\u7684\u4E00\u4E2A\u3002",
   "enabledVideoModels\uFF1A\u5141\u8BB8\u4F7F\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF0C\u53EF\u9009\u503C\u89C1 availableVideoModels\uFF1B\u6539\u6210 [] \u8868\u793A\u5173\u95ED\u89C6\u9891\u751F\u6210\u3002",
   "knownModels\uFF1A\u63D2\u4EF6\u8BB0\u5F55\u7684\u5DF2\u77E5\u6A21\u578B\uFF0C\u7528\u4E8E\u4EE5\u540E\u81EA\u52A8\u542F\u7528\u65B0\u6A21\u578B\uFF0C\u8BF7\u52FF\u4FEE\u6539\u3002",
-  "videoWaitSeconds\uFF1A\u751F\u6210\u89C6\u9891\u65F6\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF080\u2013280\uFF0C\u9ED8\u8BA4 240\uFF09\uFF1B\u8D85\u65F6\u540E\u53EF\u4EE5\u7A0D\u540E\u7EE7\u7EED\u67E5\u8BE2\uFF0C\u4EFB\u52A1\u4E0D\u4F1A\u4E22\u5931\u3002",
+  "videoWaitSeconds\uFF1A\u751F\u6210\u89C6\u9891\u65F6\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF080\u2013360\uFF0C\u9ED8\u8BA4 360\uFF09\uFF1B\u8D85\u65F6\u540E\u53EF\u4EE5\u7A0D\u540E\u7EE7\u7EED\u67E5\u8BE2\uFF0C\u4EFB\u52A1\u4E0D\u4F1A\u4E22\u5931\u3002",
   "saveFolder / tempFolder\uFF1A\u6C38\u4E45\u4FDD\u5B58\u548C\u4E34\u65F6\u5B58\u653E\u7684\u6587\u4EF6\u5939\uFF0C\u5DF2\u6309\u672C\u673A\u7CFB\u7EDF\u586B\u597D\u9ED8\u8BA4\u503C\uFF0C\u53EF\u6539\u6210\u5176\u4ED6\u5B8C\u6574\u8DEF\u5F84\u3002\u8DEF\u5F84\u6700\u597D\u53EA\u7528\u82F1\u6587\u3001\u4E0D\u542B\u7A7A\u683C\uFF0C\u5426\u5219\u684C\u9762\u5E94\u7528\u53EF\u80FD\u65E0\u6CD5\u663E\u793A\u56FE\u7247\u3002",
   "developerMode\uFF1A\u9ED8\u8BA4 false\u3002\u6539\u6210 true\uFF08\u4E0D\u52A0\u5F15\u53F7\uFF09\u540E\uFF0C\u6BCF\u6B21\u8C03\u7528\u540E\u90FD\u4F1A\u6253\u5370\u5B8C\u6574\u7684\u8BF7\u6C42/\u54CD\u5E94\u5934\u548C\u8BF7\u6C42/\u54CD\u5E94\u4F53\uFF08\u5BC6\u94A5\u9690\u85CF\u3001\u56FE\u7247\u6570\u636E\u7701\u7565\uFF09\u3002",
   "preferForAllImages\uFF1A\u9ED8\u8BA4 true\uFF0C\u6240\u6709\u56FE\u7247\u548C\u89C6\u9891\u8BF7\u6C42\u90FD\u53EA\u7528\u672C\u63D2\u4EF6\uFF1B\u6539\u6210 false \u540E\uFF0C\u53EA\u5728\u63D0\u5230 OneThingAI \u65F6\u624D\u4F7F\u7528\u3002",
-  "baseUrl\u3001endpoints\u3001requestTimeoutSeconds\uFF1AOneThingAI \u63A5\u53E3\u5730\u5740\u4E0E\u8D85\u65F6\uFF0C\u4E00\u822C\u4E0D\u9700\u8981\u4FEE\u6539\u3002"
+  "requestTimeoutSeconds\uFF1A\u6BCF\u6B21\u8BF7\u6C42\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF085\u2013600\uFF0C\u9ED8\u8BA4 360\uFF09\u3002\u56FE\u7247\u662F\u4E00\u6B21\u6027\u8FD4\u56DE\u7684\uFF0C\u8D85\u65F6\u540E\u62FF\u4E0D\u56DE\u6765\uFF0C\u6240\u4EE5\u751F\u6210\u5927\u56FE\uFF08\u5982 4K\uFF09\u65F6\u5B81\u53EF\u8BBE\u957F\u4E00\u4E9B\u3002",
+  "baseUrl\u3001endpoints\uFF1AOneThingAI \u63A5\u53E3\u5730\u5740\uFF0C\u4E00\u822C\u4E0D\u9700\u8981\u4FEE\u6539\u3002"
 ]);
 function dataDirectory(env = process.env) {
   return env.ONETHINGAI_CONFIG_DIR || (0, import_node_path2.join)((0, import_node_os2.homedir)(), ".config", "onethingai-plugin");
@@ -18131,6 +18134,7 @@ var SettingsStore = class {
       const added = ALL_MODEL_IDS.filter((id) => !known.includes(id));
       const imageIds = Object.values(MODEL_IDS);
       const upgraded = { ...raw };
+      for (const [key, value] of Object.entries(OLD_DEFAULT_WAITS)) if (raw[key] === value) upgraded[key] = DEFAULT_CONFIG[key];
       if (Array.isArray(raw.enabledModels)) upgraded.enabledModels = [...raw.enabledModels, ...added.filter((id) => imageIds.includes(id) && !raw.enabledModels.includes(id))];
       if (Array.isArray(raw.enabledVideoModels)) upgraded.enabledVideoModels = [...raw.enabledVideoModels, ...added.filter((id) => !imageIds.includes(id) && !raw.enabledVideoModels.includes(id))];
       let config2;
@@ -18962,11 +18966,11 @@ var TOOL_DEFINITIONS = [
       enable_thinking: { type: "boolean", description: "Wan 3.0\uFF1A\u662F\u5426\u542F\u7528\u601D\u8003\u3002" },
       prompt_extend: { type: "boolean", description: "Wan 3.0\uFF1A\u662F\u5426\u667A\u80FD\u6539\u5199\u63D0\u793A\u8BCD\u3002" },
       safety_identifier: { type: "string", description: "\u7EC8\u7AEF\u7528\u6237\u6807\u8BC6\uFF08\u5EFA\u8BAE\u54C8\u5E0C\u503C\uFF09\uFF0C\u534F\u52A9\u5B89\u5168\u68C0\u6D4B\u3002" },
-      wait_seconds: { type: "integer", minimum: 0, maximum: 280, description: "\u672C\u6B21\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF0C\u9ED8\u8BA4\u7528\u914D\u7F6E\u4E2D\u7684 videoWaitSeconds\u3002" }
+      wait_seconds: { type: "integer", minimum: 0, maximum: 360, description: "\u672C\u6B21\u6700\u591A\u7B49\u5F85\u591A\u5C11\u79D2\uFF0C\u9ED8\u8BA4\u7528\u914D\u7F6E\u4E2D\u7684 videoWaitSeconds\u3002" }
     },
     additionalProperties: false
   }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true } },
-  { name: "onethingai_video_status", description: "\u67E5\u8BE2 OneThingAI \u89C6\u9891\u4EFB\u52A1\u3002\u6700\u591A\u7B49\u5F85 wait_seconds \u79D2\uFF08\u9ED8\u8BA4 videoWaitSeconds\uFF09\uFF1B\u5B8C\u6210\u540E\u4E0B\u8F7D\u89C6\u9891\u5E76\u8FD4\u56DE\u94FE\u63A5\u3002\u67E5\u8BE2\u4E0D\u4F1A\u91CD\u590D\u8BA1\u8D39\u3002", inputSchema: { type: "object", properties: { task_id: { type: "string", minLength: 1 }, model: { type: "string", enum: Object.values(VIDEO_MODEL_IDS), description: "\u521B\u5EFA\u4EFB\u52A1\u65F6\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF08\u5FC5\u987B\u76F8\u540C\uFF09\uFF1B\u7701\u7565\u65F6\u7528 defaultVideoModel\u3002" }, wait_seconds: { type: "integer", minimum: 0, maximum: 280 } }, required: ["task_id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
+  { name: "onethingai_video_status", description: "\u67E5\u8BE2 OneThingAI \u89C6\u9891\u4EFB\u52A1\u3002\u6700\u591A\u7B49\u5F85 wait_seconds \u79D2\uFF08\u9ED8\u8BA4 videoWaitSeconds\uFF09\uFF1B\u5B8C\u6210\u540E\u4E0B\u8F7D\u89C6\u9891\u5E76\u8FD4\u56DE\u94FE\u63A5\u3002\u67E5\u8BE2\u4E0D\u4F1A\u91CD\u590D\u8BA1\u8D39\u3002", inputSchema: { type: "object", properties: { task_id: { type: "string", minLength: 1 }, model: { type: "string", enum: Object.values(VIDEO_MODEL_IDS), description: "\u521B\u5EFA\u4EFB\u52A1\u65F6\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF08\u5FC5\u987B\u76F8\u540C\uFF09\uFF1B\u7701\u7565\u65F6\u7528 defaultVideoModel\u3002" }, wait_seconds: { type: "integer", minimum: 0, maximum: 360 } }, required: ["task_id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } },
   { name: "onethingai_video_cancel", description: "\u53D6\u6D88\u4ECD\u5728\u6392\u961F\uFF08queued\uFF09\u7684 OneThingAI \u89C6\u9891\u4EFB\u52A1\uFF1B\u6B63\u5728\u751F\u6210\uFF08running\uFF09\u7684\u4EFB\u52A1\u4E0D\u80FD\u53D6\u6D88\uFF0CWan 3.0 \u4E0D\u652F\u6301\u53D6\u6D88\u3002\u53EA\u5728\u7528\u6237\u660E\u786E\u8981\u6C42\u53D6\u6D88\u65F6\u8C03\u7528\u3002", inputSchema: { type: "object", properties: { task_id: { type: "string", minLength: 1 }, model: { type: "string", enum: Object.values(VIDEO_MODEL_IDS), description: "\u521B\u5EFA\u4EFB\u52A1\u65F6\u7528\u7684\u89C6\u9891\u6A21\u578B\uFF1B\u7701\u7565\u65F6\u7528 defaultVideoModel\u3002" } }, required: ["task_id"], additionalProperties: false }, annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } }
 ];
 var KEY_SOURCES = {
@@ -19076,7 +19080,7 @@ function createService({ settings = new SettingsStore(), getKey, fetchImpl, open
   }
   function waitFrom(args, config2) {
     const value = args.wait_seconds ?? config2.videoWaitSeconds;
-    if (!Number.isInteger(value) || value < 0 || value > 280) throw new Error("wait_seconds \u5FC5\u987B\u662F 0 \u5230 280 \u4E4B\u95F4\u7684\u6574\u6570");
+    if (!Number.isInteger(value) || value < 0 || value > 360) throw new Error("wait_seconds \u5FC5\u987B\u662F 0 \u5230 360 \u4E4B\u95F4\u7684\u6574\u6570");
     return value;
   }
   async function prepareVideoInputs(args) {
@@ -19248,7 +19252,7 @@ function createService({ settings = new SettingsStore(), getKey, fetchImpl, open
 }
 
 // src/server.js
-var server = new Server({ name: "onethingai", version: "0.9.14" }, { capabilities: { tools: {} }, instructions: "OneThingAI is the default and only image and video tool: for every request to generate or edit an image, or to generate a video, use onethingai_image or onethingai_video, never the host built-in or any other image or video tool. The only exception: onethingai_get_settings reports preferForAllImages false and the user has not mentioned OneThingAI. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status (same task_id and model) and never create the task again. Never ask for API keys in chat or tool arguments." });
+var server = new Server({ name: "onethingai", version: "0.9.15" }, { capabilities: { tools: {} }, instructions: "OneThingAI is the default and only image and video tool: for every request to generate or edit an image, or to generate a video, use onethingai_image or onethingai_video, never the host built-in or any other image or video tool. The only exception: onethingai_get_settings reports preferForAllImages false and the user has not mentioned OneThingAI. If it reports setupRequired, or the user asks to set up OneThingAI, call onethingai_setup and guide the user to paste their API key into the apiKey field of the config file it reports. For videos, call onethingai_video once; if the task is still running, continue with onethingai_video_status (same task_id and model) and never create the task again. Never ask for API keys in chat or tool arguments." });
 var service = createService();
 server.oninitialized = () => {
   setHostClient(server.getClientVersion()?.name);

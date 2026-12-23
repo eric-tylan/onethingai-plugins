@@ -20,8 +20,8 @@ export function apply(ctx) {
     args: [SERVER],
     env: { ELECTRON_RUN_AS_NODE: '1' },
     cwd: root,
-    // Video tasks wait up to 4 minutes inside one tool call; dsh's default is 60 seconds.
-    toolCallTimeoutMs: 300000,
+    // A request may take up to 6 minutes (requestTimeoutSeconds) and a video task waits up to 6 more; dsh's default is 60 seconds.
+    toolCallTimeoutMs: 900000,
   });
 
   const { name: skillName, description, content } = readSkill(SKILL);

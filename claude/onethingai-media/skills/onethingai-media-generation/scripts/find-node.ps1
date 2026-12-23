@@ -42,6 +42,12 @@ foreach ($candidate in $seen) {
   if (-not $best -and $version -match '^v(\d+)\.' -and [int]$Matches[1] -ge 20) { $best = $candidate; $bestVersion = $version }
 }
 "ON_PATH=$(if ($onPath) { $onPath } else { 'no' })"
+# fnm gives each terminal a short-lived link (fnm_multishells\<id>\node.exe) that disappears when the terminal
+# closes: report the real file behind it, so the path saved for ONETHINGAI_NODE keeps working.
+if ($best -and $best -match 'fnm_multishells') {
+  $real = (& $best -e "process.stdout.write(require('fs').realpathSync(process.execPath))" 2>$null)
+  if ($real -and (Test-Path -LiteralPath $real)) { $best = $real }
+}
 if ($best) {
   "FOUND=$($best -replace '\\', '/')"
   "VERSION=$bestVersion"

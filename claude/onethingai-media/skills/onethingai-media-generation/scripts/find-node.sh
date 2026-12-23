@@ -51,6 +51,12 @@ for candidate in $SEEN; do
   if [ -z "$BEST" ] && [ -n "$major" ] && [ "$major" -ge 20 ]; then BEST=$candidate; BEST_VERSION=$version; fi
 done
 IFS=$OLD_IFS
+# fnm gives each terminal a short-lived link (fnm_multishells/<id>/...) that disappears when the terminal
+# closes: report the real file behind it, so the path saved for ONETHINGAI_NODE keeps working.
+case $BEST in *fnm_multishells*)
+  REAL=$("$BEST" -e "process.stdout.write(require('fs').realpathSync(process.execPath))" 2>/dev/null)
+  [ -n "$REAL" ] && [ -x "$REAL" ] && BEST=$REAL;;
+esac
 echo "ON_PATH=${ON_PATH:-no}"
 if [ -n "$BEST" ]; then
   echo "FOUND=$BEST"

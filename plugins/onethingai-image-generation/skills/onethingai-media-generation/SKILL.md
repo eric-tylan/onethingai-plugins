@@ -7,6 +7,12 @@ metadata:
 
 # OneThingAI 多媒体生成（图片、视频）与设置
 
+## 怎么跟用户说话
+
+- 用用户使用的语言回复（多数用户说中文）。
+- 提到模型时用全名加代号，不要只说代号：GPT Image 2.5 Flare（OIM25FE）、GPT Image 2.5 Sunburst（OIM25SBT）、GPT Image 2（OIM2）、Gemini 3 Pro Image（GIM3P / GIM3P4K）、Gemini 3.1 Flash Image（GIM31F / GIM31F2K / GIM31F4K）、豆包 Seedream 5.5、豆包 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5、MiniMax H3、通义万相 Wan 3.0。调用工具时仍然传代号。
+- 不是每个账户都能用所有模型：说“插件支持某某模型”，不要说“你可以用某某模型”。介绍模型或模型因权限失败时，原样加上这一句：**实际可用以 OneThingAI 控制台的【模型广场】为准。**
+
 ## 首次设置（最先执行）
 
 > 某些客户端（如 DeepSeek Harness）中工具名带服务器前缀，例如 `mcp__onethingai__onethingai_setup`，与本文中的 `onethingai_setup` 是同一个工具。

@@ -7,6 +7,12 @@ metadata:
 
 # OneThingAI 多媒体生成（图片、视频）与设置
 
+## 怎么跟用户说话
+
+- 用用户使用的语言回复（多数用户说中文）。
+- 提到模型时用全名加代号，不要只说代号：GPT Image 2.5 Flare（OIM25FE）、GPT Image 2.5 Sunburst（OIM25SBT）、GPT Image 2（OIM2）、Gemini 3 Pro Image（GIM3P / GIM3P4K）、Gemini 3.1 Flash Image（GIM31F / GIM31F2K / GIM31F4K）、豆包 Seedream 5.5、豆包 Seedance 2.0 / 2.0 Fast / 2.0 Mini / 2.5、MiniMax H3、通义万相 Wan 3.0。调用工具时仍然传代号。
+- 不是每个账户都能用所有模型：说“插件支持某某模型”，不要说“你可以用某某模型”。介绍模型或模型因权限失败时，原样加上这一句：**实际可用以 OneThingAI 控制台的【模型广场】为准。**
+
 ## 首次设置（最先执行）
 
 > 某些客户端（如 DeepSeek Harness）中工具名带服务器前缀，例如 `mcp__onethingai__onethingai_setup`，与本文中的 `onethingai_setup` 是同一个工具。
@@ -101,6 +107,10 @@ metadata:
    只想找 Node 时可单独运行同目录的 `find-node.sh` / `find-node.ps1`。
 2. 先看 `=== This plugin`：`server.cjs: MISSING` 时请用户重新安装插件；启动一次输出了 `{"result":{"protocolVersion"...}` 说明服务器本身正常，再结合 MCP 启动日志和下面的 Node 结果判断；输出了错误时如实转告错误内容。若列出多个插件副本，告诉用户各自的路径和时间。然后按 Node 结果处理：
    - `OK=no`：电脑上没有可用的 Node.js 20+。请用户二选一：从 https://nodejs.org 安装 LTS 版本，装好后完全退出并重新打开 Claude；或者告诉你 node 的完整路径，再按下一条设置。`CANDIDATE` 里只有低于 v20 的版本时，请用户升级。
-   - `OK=yes` 但 `ON_PATH=no`（电脑上有 Node，但 Claude 的 PATH 里没有）：告诉用户找到的路径，征得同意后在 `~/.claude/settings.json` 的 `env` 中加入 `"ONETHINGAI_NODE": "<FOUND 的路径>"`（只加这一项，保留文件中其他内容；Windows 路径用正斜杠，如 `C:/Program Files/nodejs/node.exe`），然后请用户完全退出并重新打开 Claude。仍不生效时，请用户把 ONETHINGAI_NODE 设为系统环境变量（Windows：`setx ONETHINGAI_NODE "C:/Program Files/nodejs/node.exe"`），再重新打开 Claude。
-   - `OK=yes` 且 `ON_PATH` 有路径：Node 正常，问题在别处。请用户重新打开 Claude 再试；仍失败时如实说明，不要猜测原因。
+   - `OK=yes`（电脑上有 Node.js 20+，但插件没连上）：告诉用户找到的路径，征得同意后分两步，第一步不行再做第二步：
+     1. **写进 Claude 的设置文件**：在 `~/.claude/settings.json` 的 `env` 中加入 `"ONETHINGAI_NODE": "<FOUND 的路径>"`（只加这一项，保留文件中其他内容；Windows 路径用正斜杠，如 `C:/Program Files/nodejs/node.exe`）。请用户完全退出并重新打开 Claude（Windows 要在右下角托盘里也退出），再试。
+     2. **重新打开后插件仍没连上**：把同一个路径设为用户级的系统环境变量，再完全退出并重新打开 Claude：
+        - Windows：`setx ONETHINGAI_NODE "<FOUND 的路径>"`
+        - macOS：`launchctl setenv ONETHINGAI_NODE "<FOUND 的路径>"`（重启电脑后会失效；需要时再设一次）
+     - 只用 `FOUND` 给出的路径。不要用含 `fnm_multishells` 的路径：那是 fnm 给某个终端窗口的临时路径，窗口关掉后就失效（脚本已自动换成真正的路径）。
 3. 用户也可以随时手动指定 Node：设置 `ONETHINGAI_NODE` 为 node 的完整路径（同上），插件就会用它启动。

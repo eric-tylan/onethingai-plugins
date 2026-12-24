@@ -4,6 +4,7 @@
 //
 //   node scripts/sync-plugins.mjs                       writes claude/onethingai-media (Claude, in this repo)
 //   node scripts/sync-plugins.mjs --workbuddy <dir>     also writes the WorkBuddy repo (eric-tylan/onethingai-workbuddy) checked out at <dir>
+//   node scripts/sync-plugins.mjs --opencode <dir>      also writes the OpenCode repo (eric-tylan/onethingai-opencode) checked out at <dir>
 //   add --check                                         only reports folders that are out of date
 //
 // Each folder holds everything it runs (the prebuilt MCP server and the skill), because hosts copy the folder.
@@ -20,6 +21,9 @@ const check = args.includes('--check');
 const wbIndex = args.indexOf('--workbuddy');
 const workbuddyRepo = wbIndex >= 0 ? resolve(args[wbIndex + 1] || '') : null;
 if (wbIndex >= 0 && !args[wbIndex + 1]) { console.error('--workbuddy needs the folder of the WorkBuddy repo'); process.exit(2); }
+const ocIndex = args.indexOf('--opencode');
+const opencodeRepo = ocIndex >= 0 ? resolve(args[ocIndex + 1] || '') : null;
+if (ocIndex >= 0 && !args[ocIndex + 1]) { console.error('--opencode needs the folder of the OpenCode repo'); process.exit(2); }
 const pkg = JSON.parse(readFileSync(join(source, 'package.json'), 'utf8'));
 const json = (value) => Buffer.from(JSON.stringify(value, null, 2) + '\n');
 
@@ -186,6 +190,31 @@ if (workbuddyRepo) {
   targets.push({ label: `WorkBuddy repo (${workbuddyRepo})`, root: workbuddyRepo, files, owned: ['onethingai-media', 'skills', 'VERSION'] });
 }
 
+if (opencodeRepo) {
+  // OpenCode has no marketplace for MCP servers and skills: users run `npx -y github:eric-tylan/onethingai-opencode`,
+  // which runs bin/install.cjs (opencode-extras/install.js bundled with jsonc-parser, so npx installs nothing else).
+  // mainFields: jsonc-parser's default (UMD) build loads its parts with require() calls esbuild cannot follow; its ESM build bundles.
+  const { build } = await import(join(source, 'node_modules', 'esbuild', 'lib', 'main.js'));
+  const bundled = await build({
+    entryPoints: [join(repo, 'opencode-extras', 'install.js')], bundle: true, platform: 'node', target: 'node20', format: 'cjs',
+    write: false, nodePaths: [join(source, 'node_modules')], mainFields: ['module', 'main'], banner: { js: '#!/usr/bin/env node' }, legalComments: 'inline', logLevel: 'error',
+  });
+  const files = pluginFiles('onethingai-media', []);
+  files.set(join('bin', 'install.cjs'), Buffer.from(bundled.outputFiles[0].contents));
+  files.set('package.json', json({
+    name: 'onethingai-opencode',
+    version: pkg.version,
+    description: 'OneThingAI 多媒体生成（图片、视频）— OpenCode 安装程序：npx -y github:eric-tylan/onethingai-opencode',
+    homepage: 'https://github.com/eric-tylan/onethingai-opencode',
+    bin: { 'onethingai-opencode': 'bin/install.cjs' },
+    files: ['bin/', 'onethingai-media/', 'VERSION'],
+    engines: { node: '>=20' },
+  }));
+  files.set('VERSION', Buffer.from(pkg.version + '\n'));
+  // README and .git of the OpenCode repo are left alone.
+  targets.push({ label: `OpenCode repo (${opencodeRepo})`, root: opencodeRepo, files, owned: ['bin', 'onethingai-media', 'package.json', 'VERSION'] });
+}
+
 let outOfDate = false;
 for (const { label, root, files, owned } of targets) {
   const existing = [];
@@ -199,7 +228,7 @@ for (const { label, root, files, owned } of targets) {
     else console.log(`${label} is up to date`);
   } else {
     for (const path of stale) rmSync(join(root, path));
-    for (const [path, bytes] of files) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); if (path.endsWith('.sh')) chmodSync(join(root, path), 0o755); }
+    for (const [path, bytes] of files) { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), bytes); if (path.endsWith('.sh') || path.endsWith('install.cjs')) chmodSync(join(root, path), 0o755); }
     console.log(`${label}: ${files.size} files (${changed.length} changed, ${stale.length} removed)`);
   }
 }

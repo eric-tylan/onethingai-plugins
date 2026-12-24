@@ -1,6 +1,6 @@
 {
   "name": "onethingai-image-plugin",
-  "version": "0.9.15",
+  "version": "0.9.16",
   "description": "OneThingAI image generation and editing plugin core",
   "type": "module",
   "private": true,
@@ -17,6 +17,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "ajv": "8.20.0",
     "esbuild": "0.28.2",
+    "jsonc-parser": "3.3.1",
     "zod": "4.6.7"
   }
 }

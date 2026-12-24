@@ -51,7 +51,7 @@ const MEDIA_FILE = /^onethingai-\d{8}-\d{6}-\d{3}-\d+(-preview)?\.[a-z0-9]+$/;
 
 // WorkBuddy / CodeBuddy and DeepSeek Harness show Markdown images from plain local paths (C:/… or
 // /Users/…) but not from file:// URLs; other hosts take file:// URLs. ONETHINGAI_IMAGE_LINKS=path|file overrides.
-const PATH_LINK_HOSTS = /workbuddy|codebuddy|deepseek|dsh|harness/i;
+const PATH_LINK_HOSTS = /workbuddy|codebuddy|deepseek|dsh|harness|opencode/i;
 let hostClient = '';
 export function setHostClient(name) { hostClient = typeof name === 'string' ? name : ''; }
 export function hostClientName() { return hostClient; }
